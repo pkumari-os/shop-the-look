@@ -16,7 +16,7 @@ from app.core.exceptions import DrillDownError
 from app.core.logging import setup_logging
 from app.core.middleware import RequestIdMiddleware
 from app.core.rate_limit import limiter
-from app.routers import health
+from app.routers import ecommerce, health
 
 setup_logging()
 
@@ -46,6 +46,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_exception_handler(Exception, generic_error_handler)
 
 app.include_router(health.router)
+app.include_router(ecommerce.router)
 
 import os
 storage_dir = settings.storage_dir
