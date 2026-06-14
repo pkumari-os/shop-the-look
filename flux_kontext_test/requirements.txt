@@ -1,0 +1,11 @@
+streamlit>=1.36
+torch>=2.4
+diffusers>=0.32
+transformers>=4.45
+accelerate>=0.34
+sentencepiece>=0.2.0
+protobuf>=4.25
+Pillow>=10.3
+huggingface_hub>=0.25
+google-genai>=0.8.0
+python-dotenv>=1.0.1
