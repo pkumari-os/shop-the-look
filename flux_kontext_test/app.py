@@ -39,6 +39,10 @@ OUTPUT_DIR = ROOT / "outputs"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 FLUX_MODEL_ID = "black-forest-labs/FLUX.1-Kontext-dev"
+FLUX_QUANT_OPTIONS = {
+    "INT4 (~6–8 GB RAM)": "qint4",
+    "INT8 (~12–14 GB RAM)": "qint8",
+}
 GEMINI_MODEL_ID_DEFAULT = "gemini-2.5-flash-image"
 
 
@@ -69,11 +73,6 @@ def load_flux_pipeline(enable_cpu_offload: bool, force_cpu: bool):
     if device == "cuda" and enable_cpu_offload:
         pipe.enable_model_cpu_offload()
     elif device == "mps":
-        # bfloat16 throughout (incl. the VAE) is the right setup on MPS:
-        # bf16 has fp32's exponent range so the VAE does NOT overflow
-        # (which is what caused the black image with fp16). Forcing the
-        # VAE to fp32 here would create a dtype mismatch against the
-        # bf16 input tensor during img2img -> "Input bf16 vs bias fp32".
         if hasattr(pipe.vae, "config"):
             pipe.vae.config.force_upcast = False
 
@@ -81,6 +80,39 @@ def load_flux_pipeline(enable_cpu_offload: bool, force_cpu: bool):
             pipe.enable_sequential_cpu_offload(device="mps")
         except TypeError:
             pipe.enable_sequential_cpu_offload()
+        pipe.enable_attention_slicing()
+        pipe.enable_vae_slicing()
+        pipe.enable_vae_tiling()
+    else:
+        pipe.to(device)
+
+    return pipe, device, dtype
+
+
+@st.cache_resource(show_spinner="Loading & quantizing FLUX.1 Kontext (this takes a few minutes)...")
+def load_flux_pipeline_quantized(quant_level: str, enable_cpu_offload: bool, force_cpu: bool):
+    from diffusers import FluxKontextPipeline
+    from optimum.quanto import quantize, freeze, qint4, qint8
+
+    device, dtype = pick_device_and_dtype(force_cpu)
+
+    pipe = FluxKontextPipeline.from_pretrained(FLUX_MODEL_ID, torch_dtype=dtype)
+
+    qtype = qint4 if FLUX_QUANT_OPTIONS[quant_level] == "qint4" else qint8
+    quantize(pipe.transformer, weights=qtype)
+    freeze(pipe.transformer)
+    quantize(pipe.text_encoder_2, weights=qtype)
+    freeze(pipe.text_encoder_2)
+
+    if device == "cuda" and enable_cpu_offload:
+        pipe.enable_model_cpu_offload()
+    elif device == "mps":
+        # Sequential CPU offload is incompatible with quanto quantized tensors,
+        # so we move the pipeline directly. The quantized model is small enough
+        # to fit in unified memory without offloading.
+        if hasattr(pipe.vae, "config"):
+            pipe.vae.config.force_upcast = False
+        pipe.to(device)
         pipe.enable_attention_slicing()
         pipe.enable_vae_slicing()
         pipe.enable_vae_tiling()
@@ -195,12 +227,13 @@ with st.sidebar:
     st.header("Provider")
     provider = st.radio(
         "Backend",
-        options=["gemini_vertex", "flux_kontext"],
+        options=["gemini_vertex", "flux_kontext", "flux_kontext_quantized"],
         format_func=lambda x: {
             "gemini_vertex": "Gemini 2.5 Flash Image (Vertex)",
-            "flux_kontext": "FLUX.1 Kontext [dev] (local)",
+            "flux_kontext": "FLUX.1 Kontext [dev] (full, ~24 GB)",
+            "flux_kontext_quantized": "FLUX.1 Kontext [dev] (quantized GGUF)",
         }[x],
-        index=0,
+        index=2,
     )
     st.divider()
 
@@ -224,7 +257,6 @@ with st.sidebar:
             load_gemini_client.clear()
             st.rerun()
 
-        # FLUX-only widgets default to safe values (unused on this path).
         steps = 28
         guidance = 2.5
         seed = 42
@@ -232,9 +264,10 @@ with st.sidebar:
         height = 576
         enable_cpu_offload = True
         force_cpu = False
+        quant_level = list(FLUX_QUANT_OPTIONS.keys())[0]
 
-    else:  # flux_kontext
-        st.header("FLUX runtime")
+    elif provider == "flux_kontext":
+        st.header("FLUX runtime (full precision)")
         enable_cpu_offload = st.checkbox(
             "Enable CPU offload (for <40 GB VRAM)",
             value=True,
@@ -256,6 +289,47 @@ with st.sidebar:
         seed = st.number_input("Seed", value=42, step=1)
         width = st.selectbox("Width", [512, 768, 1024, 1280, 1536], index=2)
         height = st.selectbox("Height", [512, 576, 768, 1024], index=1)
+        quant_level = list(FLUX_QUANT_OPTIONS.keys())[0]
+
+        st.header("HuggingFace")
+        hf_token = st.text_input("HF token (gated repo)", type="password")
+        if hf_token:
+            os.environ["HUGGING_FACE_HUB_TOKEN"] = hf_token
+            os.environ["HF_TOKEN"] = hf_token
+
+    else:  # flux_kontext_quantized
+        st.header("FLUX runtime (quantized)")
+        st.caption(
+            "Loads the full model then quantizes the transformer & text encoder "
+            "in-memory via optimum-quanto. Much smaller RAM footprint at runtime."
+        )
+        quant_level = st.radio(
+            "Quantization level",
+            options=list(FLUX_QUANT_OPTIONS.keys()),
+            index=0,
+            help="INT4 = smallest/fastest (~6–8 GB). INT8 = better quality (~12–14 GB).",
+        )
+        enable_cpu_offload = st.checkbox(
+            "Enable CPU offload",
+            value=True,
+            help="CUDA: model_cpu_offload. MPS: sequential offload (forced).",
+        )
+        force_cpu = st.checkbox("Force CPU (last-resort fallback)", value=False)
+        if torch.backends.mps.is_available() and not force_cpu:
+            st.caption(
+                ":information_source: MPS detected. Sequential CPU offload is on; "
+                "expect ~20–35 min with INT4 + 12 steps."
+            )
+        if st.button("Reload quantized model"):
+            load_flux_pipeline_quantized.clear()
+            st.rerun()
+
+        st.header("Sampling")
+        steps = st.slider("Inference steps", 4, 50, 12, help="Lower = faster. Try 8–12 for quantized.")
+        guidance = st.slider("Guidance scale", 1.0, 7.0, 2.5, 0.1, help="Kontext recommended: 2.5")
+        seed = st.number_input("Seed", value=42, step=1)
+        width = st.selectbox("Width", [512, 768, 1024, 1280, 1536], index=0)
+        height = st.selectbox("Height", [512, 576, 768, 1024], index=0)
 
         st.header("HuggingFace")
         hf_token = st.text_input("HF token (gated repo)", type="password")
@@ -294,7 +368,7 @@ if provider == "gemini_vertex" and not (
     os.environ.get("GOOGLE_CLOUD_PROJECT") or st.session_state.get("project")
 ):
     disabled = disabled or not project  # type: ignore[name-defined]
-if provider == "flux_kontext":
+if provider in ("flux_kontext", "flux_kontext_quantized"):
     disabled = disabled or not os.environ.get("HF_TOKEN")
 
 if st.button("Generate", type="primary", disabled=disabled):
@@ -314,11 +388,29 @@ if st.button("Generate", type="primary", disabled=disabled):
             peak_gb = None
             backend_label = f"vertex / {gemini_model_id}"
             steps_label = "n/a"
-        else:
+        elif provider == "flux_kontext":
             pipe, device, dtype = load_flux_pipeline(enable_cpu_offload, force_cpu)
-            backend_label = f"flux / {device} / {dtype}"
+            backend_label = f"flux-full / {device} / {dtype}"
             steps_label = str(steps)
-            with st.spinner("Generating with FLUX..."):
+            with st.spinner("Generating with FLUX (full precision)..."):
+                out_image, elapsed, peak_gb = run_flux(
+                    pipe=pipe,
+                    device=device,
+                    prompt=prompt.strip(),
+                    reference_image=reference_image,
+                    steps=int(steps),
+                    guidance=float(guidance),
+                    seed=int(seed),
+                    width=int(width),
+                    height=int(height),
+                )
+        else:  # flux_kontext_quantized
+            pipe, device, dtype = load_flux_pipeline_quantized(
+                quant_level, enable_cpu_offload, force_cpu
+            )
+            backend_label = f"flux-{FLUX_QUANT_OPTIONS[quant_level]} / {device} / {dtype}"
+            steps_label = str(steps)
+            with st.spinner(f"Generating with FLUX (quantized {quant_level})..."):
                 out_image, elapsed, peak_gb = run_flux(
                     pipe=pipe,
                     device=device,
@@ -355,7 +447,7 @@ if st.button("Generate", type="primary", disabled=disabled):
         st.error(f"Generation failed: {type(e).__name__}: {e}")
         st.exception(e)
 elif disabled:
-    if provider == "flux_kontext" and not os.environ.get("HF_TOKEN"):
+    if provider in ("flux_kontext", "flux_kontext_quantized") and not os.environ.get("HF_TOKEN"):
         st.warning("Paste a Hugging Face token in the sidebar to use FLUX.")
     elif provider == "gemini_vertex":
         st.warning("Confirm project/location in the sidebar.")
