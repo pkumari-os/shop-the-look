@@ -30,7 +30,9 @@ def _get_request_id(request: Request) -> str:
     return getattr(request.state, "request_id", str(uuid.uuid4()))
 
 
-def _error_response(request: Request, status: int, code: str, message: str, retryable: bool) -> JSONResponse:
+def _error_response(
+    request: Request, status: int, code: str, message: str, retryable: bool
+) -> JSONResponse:
     return JSONResponse(
         status_code=status,
         content={
@@ -43,8 +45,15 @@ def _error_response(request: Request, status: int, code: str, message: str, retr
 
 
 async def drilldown_error_handler(request: Request, exc: DrillDownError) -> JSONResponse:
-    if isinstance(exc, StorageError) and exc.code == "not_found":
-        status = 404
+    if isinstance(exc, StorageError):
+        if exc.code == "not_found":
+            status = 404
+        elif exc.code == "invalid_key":
+            status = 400
+        else:
+            status = _STATUS_MAP.get(type(exc), 500)
+    elif exc.code == "upload_too_large":
+        status = 413
     else:
         status = _STATUS_MAP.get(type(exc), 500)
 

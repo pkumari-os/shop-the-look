@@ -1,4 +1,5 @@
 import { useReducer } from "react";
+import { ErrorBoundary } from "./components/shared/ErrorBoundary";
 import { explorationReducer, initialState } from "./stores/explorationReducer";
 import type { Variant } from "./stores/explorationReducer";
 import "./styles/index.css";
@@ -10,44 +11,41 @@ function App() {
     state.variant === "shopthelook" ? "shopthelook" : "explainer";
 
   return (
-    <div className="app-root">
-      <header className="app-header">
-        <div className="header-inner">
-          <span className="brand">ShopTheLook</span>
-          <nav className="variant-selector" role="tablist" aria-label="App variant">
-            <button
-              role="tab"
-              aria-selected={currentVariant === "shopthelook"}
-              className={`variant-tab${currentVariant === "shopthelook" ? " active" : ""}`}
-              onClick={() => dispatch({ type: "setVariant", variant: "shopthelook" })}
-            >
-              ShopTheLook
-            </button>
-            <div className="tooltip-wrapper">
+    <ErrorBoundary>
+      <div className="app-root">
+        <header className="app-header">
+          <div className="header-inner">
+            <span className="brand">ShopTheLook</span>
+            <nav className="variant-selector" role="tablist" aria-label="App variant">
+              <button
+                role="tab"
+                aria-selected={currentVariant === "shopthelook"}
+                className={`variant-tab${currentVariant === "shopthelook" ? " active" : ""}`}
+                onClick={() => dispatch({ type: "setVariant", variant: "shopthelook" })}
+              >
+                ShopTheLook
+              </button>
               <button
                 role="tab"
                 aria-selected={currentVariant === "explainer"}
-                className="variant-tab disabled"
-                disabled
-                aria-disabled="true"
-                title="Coming Soon"
+                className={`variant-tab${currentVariant === "explainer" ? " active" : ""}`}
+                onClick={() => dispatch({ type: "setVariant", variant: "explainer" })}
               >
                 Explainer
               </button>
-              <span className="tooltip">Coming Soon</span>
-            </div>
-          </nav>
-        </div>
-      </header>
+            </nav>
+          </div>
+        </header>
 
-      <main className="app-main">
-        {state.variant === "shopthelook" ? (
-          <ShopTheLookView />
-        ) : (
-          <ComingSoonView />
-        )}
-      </main>
-    </div>
+        <main className="app-main">
+          {state.variant === "shopthelook" ? (
+            <ShopTheLookView />
+          ) : (
+            <ComingSoonView />
+          )}
+        </main>
+      </div>
+    </ErrorBoundary>
   );
 }
 

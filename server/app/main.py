@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,8 +15,9 @@ from app.core.error_handlers import (
     validation_error_handler,
 )
 from app.core.exceptions import DrillDownError
+from app.core.lifecycle import init_app_state
 from app.core.logging import setup_logging
-from app.core.middleware import RequestIdMiddleware
+from app.core.middleware import AccessLogMiddleware, RequestIdMiddleware
 from app.core.rate_limit import limiter
 from app.routers import ecommerce, health
 
@@ -29,12 +32,14 @@ app = FastAPI(
 )
 
 app.state.limiter = limiter
+init_app_state(app, settings)
 
+app.add_middleware(AccessLogMiddleware)
 app.add_middleware(RequestIdMiddleware)
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins.split(","),
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -48,7 +53,6 @@ app.add_exception_handler(Exception, generic_error_handler)
 app.include_router(health.router)
 app.include_router(ecommerce.router)
 
-import os
-storage_dir = settings.storage_dir
-if os.path.isdir(storage_dir):
-    app.mount("/generated", StaticFiles(directory=storage_dir), name="generated")
+storage_dir = Path(settings.storage_dir)
+storage_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/generated", StaticFiles(directory=str(storage_dir)), name="generated")

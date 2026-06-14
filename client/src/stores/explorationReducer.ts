@@ -26,6 +26,7 @@ export interface EcomState {
   error: string | null;
   retryable: boolean;
   loading: boolean;
+  lastRequest: { imageId: string; imageUrl: string } | null;
 }
 
 export interface ExplainerState {
@@ -44,7 +45,8 @@ export type EcomAction =
   | { type: "ecomDone"; count: number }
   | { type: "ecomNoItem" }
   | { type: "ecomError"; message: string; retryable: boolean }
-  | { type: "ecomReset" };
+  | { type: "ecomReset" }
+  | { type: "ecomRetry" };
 
 export type ExplainerAction =
   | { type: "explainerStart" }
@@ -68,6 +70,7 @@ const initialEcomState: EcomState = {
   error: null,
   retryable: false,
   loading: false,
+  lastRequest: null,
 };
 
 export const initialState: AppState = initialEcomState;
@@ -87,21 +90,29 @@ export function explorationReducer(state: AppState, action: AppAction): AppState
     return state;
   }
 
-  // ShopTheLook reducer
   const ecom = state as EcomState;
 
   switch (action.type) {
     case "ecomStart":
+      if (ecom.loading) return ecom; // ignore duplicate clicks while in-flight
       return {
         ...initialEcomState,
         stage: "classifying",
         imageId: action.imageId,
         imageUrl: action.imageUrl,
         loading: true,
+        lastRequest: { imageId: action.imageId, imageUrl: action.imageUrl },
       };
 
+    case "ecomRetry":
+      if (!ecom.lastRequest) return ecom;
+      return explorationReducer(ecom, {
+        type: "ecomStart",
+        imageId: ecom.lastRequest.imageId,
+        imageUrl: ecom.lastRequest.imageUrl,
+      });
+
     case "ecomProgress":
-      if (ecom.loading === false) return ecom; // ignore if not loading
       return { ...ecom, stage: action.stage };
 
     case "ecomIdentified":

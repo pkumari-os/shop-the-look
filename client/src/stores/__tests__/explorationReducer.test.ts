@@ -170,4 +170,38 @@ describe("explorationReducer — ShopTheLook", () => {
       explorationReducer(explainer, { type: "explainerStart" })
     ).toThrow("not implemented");
   });
+
+  it("ecomRetry re-dispatches last request", () => {
+    let s = explorationReducer(initialState, {
+      type: "ecomStart",
+      imageId: "abc",
+      imageUrl: "/img.jpg",
+    });
+    s = explorationReducer(s, {
+      type: "ecomError",
+      message: "fail",
+      retryable: true,
+    });
+    s = explorationReducer(s, { type: "ecomRetry" });
+    const ecom = s as EcomState;
+    expect(ecom.stage).toBe("classifying");
+    expect(ecom.loading).toBe(true);
+    expect(ecom.imageId).toBe("abc");
+  });
+
+  it("ignores duplicate ecomStart while loading", () => {
+    let s = explorationReducer(initialState, {
+      type: "ecomStart",
+      imageId: "abc",
+      imageUrl: "/img.jpg",
+    });
+    s = explorationReducer(s, {
+      type: "ecomStart",
+      imageId: "xyz",
+      imageUrl: "/other.jpg",
+    });
+    const ecom = s as EcomState;
+    expect(ecom.imageId).toBe("abc");
+    expect(ecom.loading).toBe(true);
+  });
 });

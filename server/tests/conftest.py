@@ -6,13 +6,16 @@ to prevent state leakage between tests.
 
 import io
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.cache.manager import CacheManager
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
+from app.core.lifecycle import init_app_state
 from app.models.domain import IdentifiedItem, ProductMatch
+from app.queue.generation import GenerationQueue
 from app.storage.local import LocalStorageClient
 
 
@@ -117,7 +120,9 @@ class MockProductSearcher:
         self.call_count = 0
         self.name = "mock"
 
-    async def search(self, item: IdentifiedItem, garment_vector: list[float] | None) -> list[ProductMatch]:
+    async def search(
+        self, item: IdentifiedItem, garment_vector: list[float] | None
+    ) -> list[ProductMatch]:
         self.call_count += 1
         return self._products
 
@@ -175,13 +180,60 @@ def mock_fashion_clip() -> MockFashionSigLIPClassifier:
 
 
 # ---------------------------------------------------------------------------
-# Test client
+# Test client with DI overrides on app.state
 # ---------------------------------------------------------------------------
 
 
 @pytest.fixture()
-def client() -> TestClient:
+def client(
+    tmp_path,
+    test_settings,
+    mock_vision,
+    mock_search,
+    mock_fashion_clip,
+    monkeypatch: pytest.MonkeyPatch,
+) -> TestClient:
+    """TestClient with isolated storage and mock providers on app.state."""
     from app.main import app
+
+    storage = LocalStorageClient(str(tmp_path))
+    cache = CacheManager(storage, max_entries=200, taxonomy_hash="test_taxonomy_hash")
+    queue = GenerationQueue()
+
+    test_settings.storage_dir = str(tmp_path)
+    init_app_state(app, test_settings)
+    app.state.storage = storage
+    app.state.cache = cache
+    app.state.generation_queue = queue
+    app.state.settings = test_settings
+    app.state.mock_vision = mock_vision
+    app.state.mock_search = mock_search
+    app.state.mock_fashion_clip = mock_fashion_clip
+
+    # Point /generated static mount at the isolated tmp storage
+    for route in app.routes:
+        if getattr(route, "name", None) == "generated":
+            route.directory = str(tmp_path)  # type: ignore[attr-defined]
+
+    # Guard: real httpx calls outside localhost fail in tests
+    original_request = httpx.Client.request
+    original_async_request = httpx.AsyncClient.request
+
+    def _guard_request(self, method, url, *args, **kwargs):
+        url_str = str(url)
+        if not any(h in url_str for h in ("localhost", "127.0.0.1", "testserver")):
+            raise RuntimeError(f"Unexpected network call in test: {method} {url_str}")
+        return original_request(self, method, url, *args, **kwargs)
+
+    async def _guard_async_request(self, method, url, *args, **kwargs):
+        url_str = str(url)
+        if not any(h in url_str for h in ("localhost", "127.0.0.1", "testserver", "qdrant")):
+            raise RuntimeError(f"Unexpected network call in test: {method} {url_str}")
+        return await original_async_request(self, method, url, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "request", _guard_request)
+    monkeypatch.setattr(httpx.AsyncClient, "request", _guard_async_request)
+
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -198,7 +250,7 @@ def make_fashion_image(
     fmt: str = "JPEG",
 ) -> bytes:
     """Create a solid-colour test image with a label printed on it."""
-    from PIL import ImageDraw, ImageFont
+    from PIL import ImageDraw
 
     img = Image.new("RGB", (width, height), color=color)
     draw = ImageDraw.Draw(img)

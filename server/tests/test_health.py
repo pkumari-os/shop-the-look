@@ -23,6 +23,8 @@ def test_health_shape():
     assert isinstance(body["cache"]["maxEntries"], int)
     assert isinstance(body["queue"]["pending"], int)
     assert isinstance(body["queue"]["processing"], bool)
+    assert isinstance(body["qdrant"]["reachable"], bool)
+    assert isinstance(body["qdrant"]["collections"], list)
 
 
 def test_request_id_header():
@@ -43,6 +45,6 @@ def test_cors_preflight():
     assert "access-control-allow-origin" in resp.headers
 
 
-def test_unknown_route_returns_error():
+def test_unknown_route_returns_404():
     resp = client.get("/nonexistent")
-    assert resp.status_code in (404, 500)
+    assert resp.status_code == 404
