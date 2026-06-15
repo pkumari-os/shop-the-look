@@ -1,4 +1,5 @@
 from pathlib import Path
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -15,7 +16,7 @@ from app.core.error_handlers import (
     validation_error_handler,
 )
 from app.core.exceptions import DrillDownError
-from app.core.lifecycle import init_app_state
+from app.core.lifecycle import bootstrap_qdrant, init_app_state
 from app.core.logging import setup_logging
 from app.core.middleware import AccessLogMiddleware, RequestIdMiddleware
 from app.core.rate_limit import limiter
@@ -25,10 +26,18 @@ setup_logging()
 
 settings = get_settings()
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    bootstrap_qdrant(app, settings)
+    yield
+
+
 app = FastAPI(
     title="ShopTheLook",
     version=settings.app_version,
     description="Fashion identification and product search",
+    lifespan=lifespan,
 )
 
 app.state.limiter = limiter
