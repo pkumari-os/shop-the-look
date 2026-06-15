@@ -14,9 +14,12 @@ from PIL import Image
 from app.cache.manager import CacheManager
 from app.core.config import Settings, get_settings
 from app.core.lifecycle import init_app_state
+from app.compositor.red_ring import RedRingCompositor
 from app.models.domain import IdentifiedItem, ProductMatch
+from app.providers.fashion_clip.cropper import GarmentCropper
 from app.providers.vision.mock import MockVisionAnalyzer
 from app.queue.generation import GenerationQueue
+from app.services.ecommerce import EcommerceService
 from app.storage.local import LocalStorageClient
 
 
@@ -197,6 +200,17 @@ def client(
     app.state.mock_vision = mock_vision
     app.state.mock_search = mock_search
     app.state.mock_fashion_clip = mock_fashion_clip
+    app.state.ecommerce_service = EcommerceService(
+        storage=storage,
+        compositor=RedRingCompositor(),
+        cropper=GarmentCropper(crop_ratio=0.35),
+        classifier=mock_fashion_clip,
+        vision_provider=mock_vision,
+        cache=cache,
+        queue=queue,
+        fashion_clip_top_k=test_settings.fashion_clip_top_k,
+        vlm_timeout_s=test_settings.vlm_timeout_s,
+    )
 
     # Point /generated static mount at the isolated tmp storage
     for route in app.routes:

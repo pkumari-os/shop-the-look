@@ -76,6 +76,16 @@ async def test_identify_step_image_not_found(ecommerce_service):
 
 
 @pytest.mark.asyncio
+async def test_identify_step_corrupt_image_raises_validation_error(ecommerce_service, tmp_storage):
+    from app.core.exceptions import ValidationError as AppValidationError
+
+    tmp_storage.write("ecommerce/uploads/bad.jpg", b"not-a-valid-image")
+    with pytest.raises(AppValidationError) as exc_info:
+        await ecommerce_service.identify_step("bad", ClickCoordinates(x=0.5, y=0.5))
+    assert exc_info.value.code == "invalid_image"
+
+
+@pytest.mark.asyncio
 async def test_identify_step_no_item_still_returns_vector(tmp_storage, cache, mock_fashion_clip):
     mock_vision = MockVisionAnalyzer(default_item=None)
     service = EcommerceService(

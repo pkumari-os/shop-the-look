@@ -4,6 +4,7 @@ import structlog
 
 from app.cache.manager import CacheManager
 from app.core.config import Settings
+from app.core.deps import build_ecommerce_service
 from app.providers.factory import taxonomy_hash_for_settings
 from app.queue.generation import GenerationQueue
 from app.storage.local import LocalStorageClient
@@ -35,6 +36,13 @@ def init_app_state(app, settings: Settings) -> None:
         app.state.generation_queue = GenerationQueue()
     if not hasattr(app.state, "qdrant"):
         app.state.qdrant = None
+    if not hasattr(app.state, "ecommerce_service"):
+        app.state.ecommerce_service = build_ecommerce_service(
+            settings,
+            app.state.storage,
+            app.state.cache,
+            app.state.generation_queue,
+        )
     app.state.settings = settings
 
 
