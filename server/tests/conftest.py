@@ -15,6 +15,7 @@ from app.cache.manager import CacheManager
 from app.core.config import Settings, get_settings
 from app.core.lifecycle import init_app_state
 from app.models.domain import IdentifiedItem, ProductMatch
+from app.providers.vision.mock import MockVisionAnalyzer
 from app.queue.generation import GenerationQueue
 from app.storage.local import LocalStorageClient
 
@@ -97,19 +98,30 @@ def product_match_fixture() -> ProductMatch:
 # ---------------------------------------------------------------------------
 
 
-class MockVisionAnalyzer:
-    """Controllable mock for QwenVLAnalyzer."""
+class MockFashionSigLIPClassifier:
+    """Fake classifier returning a deterministic vector and top-K from the taxonomy."""
 
-    def __init__(self, result: IdentifiedItem | None = None) -> None:
-        self._result = result
+    def __init__(self) -> None:
         self.call_count = 0
 
-    async def identify(self, marked_image: bytes, top_k: dict) -> IdentifiedItem | None:
+    async def classify(self, image_bytes: bytes, top_k: int = 5) -> "FashionSigLIPResult":
+        from app.models.domain import FashionSigLIPResult
+
         self.call_count += 1
-        return self._result
+        vector = [0.01] * 768
+        return FashionSigLIPResult(
+            garment_vector=vector,
+            top_k={
+                "category": ["midi dress", "sundress", "maxi dress", "mini dress", "wrap dress"],
+                "pattern": ["floral", "solid", "striped", "paisley", "geometric"],
+                "fabric": ["cotton", "linen", "silk", "jersey", "chiffon"],
+                "color": ["red", "coral", "rose", "crimson", "pink"],
+                "style": ["boho", "casual", "romantic", "cottagecore", "vintage"],
+            },
+        )
 
-    def reset(self) -> None:
-        self.call_count = 0
+    async def encode_image_bytes(self, image_bytes: bytes) -> list[float]:
+        return [0.01] * 768
 
 
 class MockProductSearcher:
@@ -130,38 +142,14 @@ class MockProductSearcher:
         self.call_count = 0
 
 
-class MockFashionSigLIPClassifier:
-    """Fake classifier returning a deterministic vector and top-K from the taxonomy."""
-
-    def __init__(self) -> None:
-        self.call_count = 0
-
-    def classify(self, image_bytes: bytes, top_k: int = 5) -> dict:
-        self.call_count += 1
-        vector = [0.01] * 768
-        return {
-            "garment_vector": vector,
-            "top_k": {
-                "category": ["midi dress", "sundress", "maxi dress", "mini dress", "wrap dress"],
-                "pattern": ["floral", "solid", "striped", "paisley", "geometric"],
-                "fabric": ["cotton", "linen", "silk", "jersey", "chiffon"],
-                "color": ["red", "coral", "rose", "crimson", "pink"],
-                "style": ["boho", "casual", "romantic", "cottagecore", "vintage"],
-            },
-        }
-
-    def encode_image_bytes(self, image_bytes: bytes) -> list[float]:
-        return [0.01] * 768
-
-
 @pytest.fixture()
 def mock_vision(identified_item_fixture) -> MockVisionAnalyzer:
-    return MockVisionAnalyzer(result=identified_item_fixture)
+    return MockVisionAnalyzer(default_item=identified_item_fixture)
 
 
 @pytest.fixture()
 def mock_vision_no_item() -> MockVisionAnalyzer:
-    return MockVisionAnalyzer(result=None)
+    return MockVisionAnalyzer(default_item=None)
 
 
 @pytest.fixture()
