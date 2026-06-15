@@ -58,13 +58,14 @@ class TestMockProviders:
         assert len(results) == 1
         assert results[0].retailer == "ebay"
 
-    def test_mock_fashion_clip_vector_length(self, mock_fashion_clip):
+    @pytest.mark.asyncio
+    async def test_mock_fashion_clip_vector_length(self, mock_fashion_clip):
         data = (FIXTURE_DIR / "01_red_dress.jpg").read_bytes()
-        result = mock_fashion_clip.classify(data)
-        assert len(result["garment_vector"]) == 768
+        result = await mock_fashion_clip.classify(data)
+        assert len(result.garment_vector) == 768
         for axis in ("category", "pattern", "fabric", "color", "style"):
-            assert axis in result["top_k"]
-            assert len(result["top_k"][axis]) == 5
+            assert axis in result.top_k
+            assert len(result.top_k[axis]) == 5
 
     def test_tmp_storage_isolation(self, tmp_storage, tmp_path):
         tmp_storage.write("test.txt", b"hello")
