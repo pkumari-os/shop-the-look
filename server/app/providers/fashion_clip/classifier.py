@@ -122,3 +122,31 @@ class FashionSigLIPClassifier:
     async def encode_image_bytes(self, image_bytes: bytes) -> list[float]:
         result = await self.classify(image_bytes, top_k=1)
         return result.garment_vector
+
+    async def encode_text(self, text: str) -> list[float]:
+        async with self._lock:
+            return self._encode_text_sync(text)
+
+    def _encode_text_sync(self, text: str) -> list[float]:
+        self._ensure_loaded()
+        assert self._model is not None and self._tokenizer is not None
+
+        try:
+            tokens = self._tokenizer([text]).to(self._device)
+            with torch.no_grad():
+                text_vector = self._model.encode_text(tokens)
+                text_vector = F.normalize(text_vector, dim=-1).squeeze(0)
+            vector_list = text_vector.cpu().tolist()
+        except Exception as exc:
+            raise FashionClipUnavailableError(
+                "fashion_clip_inference_failed",
+                f"FashionSigLIP text encoding failed: {exc}",
+            ) from exc
+
+        if len(vector_list) != VECTOR_DIM:
+            raise FashionClipUnavailableError(
+                "fashion_clip_inference_failed",
+                f"Expected {VECTOR_DIM}-dim vector, got {len(vector_list)}",
+            )
+
+        return vector_list

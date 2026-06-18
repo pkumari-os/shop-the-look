@@ -46,7 +46,7 @@ def _error_response(
 
 async def drilldown_error_handler(request: Request, exc: DrillDownError) -> JSONResponse:
     if isinstance(exc, StorageError):
-        if exc.code == "not_found":
+        if exc.code in ("not_found", "image_not_found"):
             status = 404
         elif exc.code == "invalid_key":
             status = 400

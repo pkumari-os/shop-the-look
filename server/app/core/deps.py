@@ -58,6 +58,10 @@ def _create_searchers(settings: Settings, qdrant_wrapper, classifier) -> list[Pr
                         timeout_s=settings.ebay_timeout_s,
                     )
                 )
+            else:
+                import structlog
+
+                structlog.get_logger(__name__).warning("search_provider_unavailable", provider="ebay", reason="missing_credentials")
         elif name == "etsy":
             if settings.etsy_api_key:
                 from app.providers.search.etsy import EtsySearcher
@@ -68,6 +72,10 @@ def _create_searchers(settings: Settings, qdrant_wrapper, classifier) -> list[Pr
                         timeout_s=settings.etsy_timeout_s,
                     )
                 )
+            else:
+                import structlog
+
+                structlog.get_logger(__name__).warning("search_provider_unavailable", provider="etsy", reason="missing_credentials")
         elif name == "local_catalog":
             if qdrant_wrapper is not None:
                 from app.providers.search.local_catalog import LocalCatalogSearcher
@@ -79,6 +87,10 @@ def _create_searchers(settings: Settings, qdrant_wrapper, classifier) -> list[Pr
                         min_score=settings.local_catalog_min_score,
                     )
                 )
+            else:
+                import structlog
+
+                structlog.get_logger(__name__).warning("search_provider_unavailable", provider="local_catalog", reason="qdrant_unavailable")
 
     return searchers
 

@@ -121,6 +121,13 @@ class EcommerceService:
 
         return ranked
 
+    def ensure_upload_exists(self, image_id: str) -> None:
+        self._read_upload_image(image_id)
+
+    def has_vision_cache(self, image_id: str, click: ClickCoordinates) -> bool:
+        cache_key = vision_cache_key(image_id, click.x, click.y)
+        return self._cache.get("vision", cache_key) is not None
+
     def _read_upload_image(self, image_id: str) -> bytes:
         for ext in ("jpg", "jpeg", "png"):
             key = f"ecommerce/uploads/{image_id}.{ext}"

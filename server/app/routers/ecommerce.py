@@ -1,7 +1,7 @@
-import asyncio
 import hashlib
 import io
 import json
+from contextlib import suppress
 
 from fastapi import APIRouter, Depends, File, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -14,16 +14,7 @@ from app.core.exceptions import (
     ValidationError as AppValidationError,
 )
 from app.core.rate_limit import limiter
-from app.models.domain import IdentifiedItem, ProductMatch
-from app.models.events import (
-    DoneEvent,
-    ErrorEvent,
-    IdentifiedEvent,
-    NoItemEvent,
-    ProductEvent,
-    ProgressEvent,
-)
-from app.models.requests import ClickCoordinates, IdentifyRequest, UploadResponse
+from app.models.requests import IdentifyRequest, UploadResponse
 from app.services.ecommerce import EcommerceService
 from app.storage.base import BlobStore
 from app.storage.local import LocalStorageClient
@@ -122,6 +113,31 @@ def _sse_event(event_type: str, data: str) -> str:
     return f"event: {event_type}\ndata: {data}\n\n"
 
 
+class ClientDisconnected(Exception):
+    pass
+
+
+async def _run_with_disconnect(coro, request: Request, poll_interval_s: float = 0.25):
+    import asyncio
+
+    task = asyncio.create_task(coro)
+    try:
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=poll_interval_s)
+            if task in done:
+                return await task
+            if await request.is_disconnected():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+                raise ClientDisconnected()
+    finally:
+        if not task.done():
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+
 @router.post("/identify")
 @limiter.limit(UPLOAD_RATE_LIMIT)
 async def identify_garment(
@@ -131,42 +147,47 @@ async def identify_garment(
 ):
     """SSE endpoint: identify a garment and stream product matches."""
 
+    # Per contract: image not found must fail before the SSE stream opens.
+    service.ensure_upload_exists(body.imageId)
+
     async def event_generator():
         try:
             # Stage 1: classifying
-            yield _sse_event("progress", ProgressEvent(stage="classifying").model_dump_json())
+            yield _sse_event("progress", '{"stage":"classifying"}')
 
             # Check disconnect
             if await request.is_disconnected():
                 return
 
-            # Stage 2: identifying
-            yield _sse_event("progress", ProgressEvent(stage="identifying").model_dump_json())
+            vision_cache_hit = service.has_vision_cache(body.imageId, body.click)
+            if not vision_cache_hit:
+                yield _sse_event("progress", '{"stage":"identifying"}')
 
-            item, garment_vector = await service.identify_step(
-                body.imageId, body.click,
+            item, garment_vector = await _run_with_disconnect(
+                service.identify_step(body.imageId, body.click),
+                request,
             )
 
             if await request.is_disconnected():
                 return
 
             if item is None:
-                yield _sse_event("no_item", NoItemEvent().model_dump_json())
+                yield _sse_event("no_item", "{}")
                 return
 
             # Stage 3: emit identified item
-            yield _sse_event(
-                "identified",
-                IdentifiedEvent(item=item).model_dump_json(),
-            )
+            yield _sse_event("identified", item.model_dump_json())
 
             if await request.is_disconnected():
                 return
 
             # Stage 4: searching
-            yield _sse_event("progress", ProgressEvent(stage="searching").model_dump_json())
+            yield _sse_event("progress", '{"stage":"searching"}')
 
-            products = await service.search_step(item, garment_vector)
+            products = await _run_with_disconnect(
+                service.search_step(item, garment_vector),
+                request,
+            )
 
             if await request.is_disconnected():
                 return
@@ -175,35 +196,27 @@ async def identify_garment(
             for idx, product in enumerate(products):
                 if await request.is_disconnected():
                     return
-                yield _sse_event(
-                    "product",
-                    ProductEvent(product=product, index=idx).model_dump_json(),
-                )
+                payload = product.model_dump(mode="json")
+                payload["index"] = idx
+                yield _sse_event("product", json.dumps(payload))
 
             # Stage 6: done
-            yield _sse_event(
-                "done",
-                DoneEvent(count=len(products)).model_dump_json(),
-            )
+            yield _sse_event("done", json.dumps({"count": len(products)}))
 
+        except ClientDisconnected:
+            return
         except DrillDownError as exc:
-            yield _sse_event(
-                "error",
-                ErrorEvent(
-                    error=exc.code,
-                    message=exc.message,
-                    retryable=exc.retryable,
-                ).model_dump_json(),
-            )
-        except Exception as exc:
-            yield _sse_event(
-                "error",
-                ErrorEvent(
-                    error="internal_error",
-                    message="An unexpected error occurred",
-                    retryable=False,
-                ).model_dump_json(),
-            )
+            yield _sse_event("error", json.dumps({
+                "error": exc.code,
+                "message": exc.message,
+                "retryable": exc.retryable,
+            }))
+        except Exception:
+            yield _sse_event("error", json.dumps({
+                "error": "internal_error",
+                "message": "An unexpected error occurred",
+                "retryable": False,
+            }))
 
     return StreamingResponse(
         event_generator(),

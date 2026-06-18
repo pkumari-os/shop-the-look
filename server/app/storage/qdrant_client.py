@@ -1,5 +1,7 @@
 """Qdrant client wrapper — collection bootstrap and product/image vector ops."""
 
+import hashlib
+
 from typing import Any
 
 from qdrant_client import QdrantClient
@@ -108,15 +110,18 @@ class QdrantWrapper:
         self,
         vector: list[float],
         filters: dict[str, Any] | None = None,
+        should_filters: dict[str, Any] | None = None,
         limit: int = 20,
+        score_threshold: float | None = None,
     ) -> list[dict[str, Any]]:
-        qdrant_filter = _build_filter(filters) if filters else None
+        qdrant_filter = _build_filter(filters or {}, should_filters or {}) if (filters or should_filters) else None
         response = self._client.query_points(
             collection_name=self._products_collection,
             query=vector,
             query_filter=qdrant_filter,
             limit=limit,
             with_payload=True,
+            score_threshold=score_threshold,
         )
         return [
             {"id": point.id, "score": point.score, "payload": point.payload or {}}
@@ -140,7 +145,7 @@ class QdrantWrapper:
         return list(vector) if vector is not None else None
 
     def put_image_vector(self, url: str, vector: list[float], fetched_at: float) -> None:
-        point_id = abs(hash(url)) % (2**63)
+        point_id = int(hashlib.sha256(url.encode()).hexdigest()[:16], 16)
         self._client.upsert(
             collection_name=self._image_cache_collection,
             points=[
@@ -153,10 +158,15 @@ class QdrantWrapper:
         )
 
 
-def _build_filter(filters: dict[str, Any]) -> Filter:
+def _build_filter(filters: dict[str, Any], should_filters: dict[str, Any]) -> Filter:
     must = []
+    should = []
     for key, value in filters.items():
         if value is None:
             continue
         must.append(FieldCondition(key=key, match=MatchValue(value=value)))
-    return Filter(must=must)
+    for key, value in should_filters.items():
+        if value is None:
+            continue
+        should.append(FieldCondition(key=key, match=MatchValue(value=value)))
+    return Filter(must=must, should=should or None)

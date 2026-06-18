@@ -44,9 +44,7 @@ class LocalCatalogSearcher(ProductSearcher):
             text = " ".join(filter(None, [item.color, item.pattern, item.category]))
             if text.strip():
                 try:
-                    vector = await self._classifier.encode_image_bytes(
-                        text.encode("utf-8")
-                    )
+                    vector = await self._classifier.encode_text(text)
                 except Exception:
                     log.warning("text_encoding_fallback_failed")
                     return []
@@ -57,15 +55,20 @@ class LocalCatalogSearcher(ProductSearcher):
             return []
 
         filters: dict = {}
+        should_filters: dict = {}
         if item.category:
             filters["category"] = item.category
+        if item.color:
+            should_filters["color"] = item.color
         filters["in_stock"] = True
 
         try:
             hits = self._qdrant.search_products(
                 vector=vector,
                 filters=filters if filters else None,
+                should_filters=should_filters if should_filters else None,
                 limit=50,
+                score_threshold=self._min_score,
             )
         except Exception as exc:
             raise SearchError(

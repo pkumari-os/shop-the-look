@@ -57,10 +57,24 @@ def bootstrap_qdrant(app, settings: Settings) -> None:
         )
         wrapper.bootstrap_collections()
         app.state.qdrant = wrapper
+        app.state.ecommerce_service = build_ecommerce_service(
+            settings,
+            app.state.storage,
+            app.state.cache,
+            app.state.generation_queue,
+            qdrant_wrapper=app.state.qdrant,
+        )
         log.info("qdrant_bootstrapped", url=settings.qdrant_url)
     except Exception as exc:
         log.warning("qdrant_bootstrap_failed", error=str(exc))
         app.state.qdrant = None
+        app.state.ecommerce_service = build_ecommerce_service(
+            settings,
+            app.state.storage,
+            app.state.cache,
+            app.state.generation_queue,
+            qdrant_wrapper=None,
+        )
 
 
 async def probe_qdrant(settings: Settings) -> dict:

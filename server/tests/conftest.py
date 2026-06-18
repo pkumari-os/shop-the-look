@@ -127,6 +127,9 @@ class MockFashionSigLIPClassifier:
     async def encode_image_bytes(self, image_bytes: bytes) -> list[float]:
         return [0.01] * 768
 
+    async def encode_text(self, text: str) -> list[float]:
+        return [0.01] * 768
+
 
 class MockProductSearcher:
     """Controllable mock for any ProductSearcher."""
