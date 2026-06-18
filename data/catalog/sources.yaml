@@ -1,0 +1,36 @@
+# Seed list of Shopify-hosted fashion brand domains for catalog ingestion.
+# Selection criteria:
+#   (a) fashion-focused
+#   (b) Shopify-hosted (products.json accessible)
+#   (c) reasonable catalog size (>=100 items)
+#   (d) returns JSON not HTML on probe
+#
+# Probe before adding: curl https://<domain>/products.json?limit=1
+# Stores that have disabled the endpoint return HTML; skip those.
+
+sources:
+  - name: "Allbirds"
+    domain: "www.allbirds.com"
+    max_pages: 20
+    affiliate_param: null
+
+  - name: "Outdoor Voices"
+    domain: "www.outdoorvoices.com"
+    max_pages: 20
+    affiliate_param: null
+
+  - name: "Everlane"
+    domain: "www.everlane.com"
+    max_pages: 40
+    affiliate_param: null
+
+  - name: "Tentree"
+    domain: "www.tentree.com"
+    max_pages: 30
+    affiliate_param: null
+
+  - name: "Naadam"
+    domain: "naadam.co"
+    max_pages: 15
+    affiliate_param: null
+  # Add more after probing each domain returns valid JSON.
