@@ -17,6 +17,7 @@ from app.core.lifecycle import init_app_state
 from app.compositor.red_ring import RedRingCompositor
 from app.models.domain import IdentifiedItem, ProductMatch
 from app.providers.fashion_clip.cropper import GarmentCropper
+from app.providers.search.mock import MockProductSearcher as _SearchMockProductSearcher
 from app.providers.vision.mock import MockVisionAnalyzer
 from app.queue.generation import GenerationQueue
 from app.services.ecommerce import EcommerceService

@@ -42,6 +42,7 @@ def init_app_state(app, settings: Settings) -> None:
             app.state.storage,
             app.state.cache,
             app.state.generation_queue,
+            qdrant_wrapper=getattr(app.state, "qdrant", None),
         )
     app.state.settings = settings
 

@@ -1,14 +1,30 @@
+import asyncio
 import hashlib
 import io
+import json
 
 from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi.responses import StreamingResponse
 from PIL import Image
 
 from app.core.config import get_settings
-from app.core.deps import get_storage
-from app.core.exceptions import ValidationError as AppValidationError
+from app.core.deps import get_ecommerce_service, get_storage
+from app.core.exceptions import (
+    DrillDownError,
+    ValidationError as AppValidationError,
+)
 from app.core.rate_limit import limiter
-from app.models.requests import UploadResponse
+from app.models.domain import IdentifiedItem, ProductMatch
+from app.models.events import (
+    DoneEvent,
+    ErrorEvent,
+    IdentifiedEvent,
+    NoItemEvent,
+    ProductEvent,
+    ProgressEvent,
+)
+from app.models.requests import ClickCoordinates, IdentifyRequest, UploadResponse
+from app.services.ecommerce import EcommerceService
 from app.storage.base import BlobStore
 from app.storage.local import LocalStorageClient
 
@@ -98,4 +114,103 @@ async def upload_image(
     return UploadResponse(
         imageId=image_id,
         url=f"/generated/{key}",
+    )
+
+
+def _sse_event(event_type: str, data: str) -> str:
+    """Format a single SSE event."""
+    return f"event: {event_type}\ndata: {data}\n\n"
+
+
+@router.post("/identify")
+@limiter.limit(UPLOAD_RATE_LIMIT)
+async def identify_garment(
+    request: Request,
+    body: IdentifyRequest,
+    service: EcommerceService = Depends(get_ecommerce_service),
+):
+    """SSE endpoint: identify a garment and stream product matches."""
+
+    async def event_generator():
+        try:
+            # Stage 1: classifying
+            yield _sse_event("progress", ProgressEvent(stage="classifying").model_dump_json())
+
+            # Check disconnect
+            if await request.is_disconnected():
+                return
+
+            # Stage 2: identifying
+            yield _sse_event("progress", ProgressEvent(stage="identifying").model_dump_json())
+
+            item, garment_vector = await service.identify_step(
+                body.imageId, body.click,
+            )
+
+            if await request.is_disconnected():
+                return
+
+            if item is None:
+                yield _sse_event("no_item", NoItemEvent().model_dump_json())
+                return
+
+            # Stage 3: emit identified item
+            yield _sse_event(
+                "identified",
+                IdentifiedEvent(item=item).model_dump_json(),
+            )
+
+            if await request.is_disconnected():
+                return
+
+            # Stage 4: searching
+            yield _sse_event("progress", ProgressEvent(stage="searching").model_dump_json())
+
+            products = await service.search_step(item, garment_vector)
+
+            if await request.is_disconnected():
+                return
+
+            # Stage 5: stream products
+            for idx, product in enumerate(products):
+                if await request.is_disconnected():
+                    return
+                yield _sse_event(
+                    "product",
+                    ProductEvent(product=product, index=idx).model_dump_json(),
+                )
+
+            # Stage 6: done
+            yield _sse_event(
+                "done",
+                DoneEvent(count=len(products)).model_dump_json(),
+            )
+
+        except DrillDownError as exc:
+            yield _sse_event(
+                "error",
+                ErrorEvent(
+                    error=exc.code,
+                    message=exc.message,
+                    retryable=exc.retryable,
+                ).model_dump_json(),
+            )
+        except Exception as exc:
+            yield _sse_event(
+                "error",
+                ErrorEvent(
+                    error="internal_error",
+                    message="An unexpected error occurred",
+                    retryable=False,
+                ).model_dump_json(),
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
