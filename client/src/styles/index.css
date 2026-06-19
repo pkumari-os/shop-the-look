@@ -283,3 +283,68 @@ body {
   color: var(--color-muted);
   font-size: 0.875rem;
 }
+
+/* ShopTheLook layout */
+.shopthelook-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.shopthelook-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  align-items: start;
+}
+
+.shopthelook-left {
+  position: sticky;
+  top: 1rem;
+}
+
+.shopthelook-right {
+  min-height: 200px;
+}
+
+.upload-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.divider-text {
+  text-align: center;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  position: relative;
+}
+
+.divider-text::before,
+.divider-text::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 30%;
+  height: 1px;
+  background: #ddd;
+}
+
+.divider-text::before {
+  left: 0;
+}
+
+.divider-text::after {
+  right: 0;
+}
+
+/* Mobile: stack vertically */
+@media (max-width: 768px) {
+  .shopthelook-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .shopthelook-left {
+    position: static;
+  }
+}
