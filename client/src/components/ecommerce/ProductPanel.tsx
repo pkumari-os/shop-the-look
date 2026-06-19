@@ -141,10 +141,7 @@ export function ProductPanel({
       )}
 
       {stage === "identified" && item && (
-        <>
-          <IdentifiedItemCard item={item} />
-          <StageMessage text="Searching for products\u2026" />
-        </>
+        <IdentifiedItemCard item={item} />
       )}
 
       {stage === "searching" && (

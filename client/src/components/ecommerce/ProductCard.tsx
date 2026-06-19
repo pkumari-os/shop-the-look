@@ -17,7 +17,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
 
   return (
-    <div className="product-card">
+    <div className="product-card" tabIndex={0}>
       <style>{`
         .product-card {
           background: var(--color-surface);

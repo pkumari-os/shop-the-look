@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ErrorBoundary } from "./components/shared/ErrorBoundary";
 import { Breadcrumb } from "./components/shared/Breadcrumb";
 import { ImageUploader } from "./components/ecommerce/ImageUploader";
@@ -34,8 +34,8 @@ function App() {
               </button>
               <button
                 role="tab"
-                aria-selected={currentVariant === "explainer"}
-                className={`variant-tab disabled`}
+                aria-selected={false}
+                className="variant-tab disabled"
                 disabled
                 title="Coming Soon"
               >
@@ -65,9 +65,13 @@ function ShopTheLookView({
   dispatch: React.Dispatch<any>;
 }) {
   const streamRef = useRef<IdentifyStreamHandle | null>(null);
+  const generationRef = useRef(0);
+  const [clickPoint, setClickPoint] = useState<{ x: number; y: number } | null>(null);
 
   const handleUpload = useCallback(
     (imageId: string, imageUrl: string) => {
+      streamRef.current?.abort();
+      setClickPoint(null);
       dispatch({ type: "ecomStart", imageId, imageUrl });
     },
     [dispatch]
@@ -77,8 +81,14 @@ function ShopTheLookView({
     (x: number, y: number) => {
       if (!state.imageId || state.loading) return;
 
-      // Abort previous stream if any
+      // Abort previous stream
       streamRef.current?.abort();
+
+      // Track click point for red ring overlay
+      setClickPoint({ x, y });
+
+      // Increment generation counter to ignore stale callbacks
+      const gen = ++generationRef.current;
 
       dispatch({ type: "ecomReset" });
       dispatch({
@@ -90,13 +100,30 @@ function ShopTheLookView({
       const handle = openIdentifyStream(
         { imageId: state.imageId, click: { x, y } },
         {
-          onProgress: (stage) => dispatch({ type: "ecomProgress", stage }),
-          onIdentified: (item) => dispatch({ type: "ecomIdentified", item }),
-          onProduct: (product) => dispatch({ type: "ecomProduct", product }),
-          onDone: (count) => dispatch({ type: "ecomDone", count }),
-          onNoItem: () => dispatch({ type: "ecomNoItem" }),
-          onError: (error, message, retryable) =>
-            dispatch({ type: "ecomError", message, retryable }),
+          onProgress: (stage) => {
+            if (generationRef.current !== gen) return;
+            dispatch({ type: "ecomProgress", stage });
+          },
+          onIdentified: (item) => {
+            if (generationRef.current !== gen) return;
+            dispatch({ type: "ecomIdentified", item });
+          },
+          onProduct: (product) => {
+            if (generationRef.current !== gen) return;
+            dispatch({ type: "ecomProduct", product });
+          },
+          onDone: (count) => {
+            if (generationRef.current !== gen) return;
+            dispatch({ type: "ecomDone", count });
+          },
+          onNoItem: () => {
+            if (generationRef.current !== gen) return;
+            dispatch({ type: "ecomNoItem" });
+          },
+          onError: (_error, message, retryable) => {
+            if (generationRef.current !== gen) return;
+            dispatch({ type: "ecomError", message, retryable });
+          },
         }
       );
       streamRef.current = handle;
@@ -106,6 +133,8 @@ function ShopTheLookView({
 
   const handleReset = useCallback(() => {
     streamRef.current?.abort();
+    generationRef.current++;
+    setClickPoint(null);
     dispatch({ type: "ecomReset" });
   }, [dispatch]);
 
@@ -120,7 +149,7 @@ function ShopTheLookView({
     };
   }, []);
 
-  // Handle keyboard: Esc closes panel
+  // Keyboard: Esc closes panel
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && state.stage !== "idle") {
@@ -156,7 +185,7 @@ function ShopTheLookView({
               imageUrl={state.imageUrl!}
               loading={state.loading}
               onClick={handleClick}
-              clickPoint={null}
+              clickPoint={clickPoint}
             />
           )}
         </div>

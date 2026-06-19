@@ -1,22 +1,51 @@
+import { useState } from "react";
+import { postUpload } from "../../services/apiClient";
+
 interface SampleGalleryProps {
   onSelect: (imageId: string, imageUrl: string) => void;
   disabled?: boolean;
 }
 
 const SAMPLES = [
-  { id: "sample-01", file: "01_red_dress.jpg", label: "Red Dress" },
-  { id: "sample-02", file: "02_denim_jacket.jpg", label: "Denim Jacket" },
-  { id: "sample-03", file: "03_white_sneakers.jpg", label: "White Sneakers" },
-  { id: "sample-04", file: "04_chinos.jpg", label: "Chinos" },
-  { id: "sample-05", file: "05_houndstooth_blazer.jpg", label: "Houndstooth Blazer" },
-  { id: "sample-06", file: "06_paisley_scarf.jpg", label: "Paisley Scarf" },
-  { id: "sample-07", file: "07_leather_boots.jpg", label: "Leather Boots" },
-  { id: "sample-08", file: "08_background.jpg", label: "Background" },
-  { id: "sample-09", file: "09_logo_tee.jpg", label: "Logo Tee" },
-  { id: "sample-10", file: "10_corner_click.jpg", label: "Corner Click" },
+  { file: "01_red_dress.jpg", label: "Red Dress" },
+  { file: "02_denim_jacket.jpg", label: "Denim Jacket" },
+  { file: "03_white_sneakers.jpg", label: "White Sneakers" },
+  { file: "04_chinos.jpg", label: "Chinos" },
+  { file: "05_houndstooth_blazer.jpg", label: "Houndstooth Blazer" },
+  { file: "06_paisley_scarf.jpg", label: "Paisley Scarf" },
+  { file: "07_leather_boots.jpg", label: "Leather Boots" },
+  { file: "08_background.jpg", label: "Background" },
+  { file: "09_logo_tee.jpg", label: "Logo Tee" },
+  { file: "10_corner_click.jpg", label: "Corner Click" },
 ] as const;
 
 export function SampleGallery({ onSelect, disabled }: SampleGalleryProps) {
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSelect = async (file: string) => {
+    if (disabled || uploading) return;
+    setUploading(file);
+    setError(null);
+
+    try {
+      // Fetch the sample image and upload it to the backend
+      const url = `/samples/${file}`;
+      const resp = await fetch(url);
+      if (!resp.ok) {
+        throw new Error(`Failed to load sample: ${resp.status}`);
+      }
+      const blob = await resp.blob();
+      const sampleFile = new File([blob], file, { type: blob.type || "image/jpeg" });
+      const result = await postUpload(sampleFile);
+      onSelect(result.imageId, result.url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load sample");
+    } finally {
+      setUploading(null);
+    }
+  };
+
   return (
     <div className="sample-gallery">
       <style>{`
@@ -42,6 +71,7 @@ export function SampleGallery({ onSelect, disabled }: SampleGalleryProps) {
           cursor: pointer;
           transition: transform 0.15s, box-shadow 0.15s;
           border: 2px solid transparent;
+          position: relative;
         }
         .sample-card:hover:not(.sample-card--disabled) {
           transform: translateY(-2px);
@@ -55,6 +85,10 @@ export function SampleGallery({ onSelect, disabled }: SampleGalleryProps) {
         .sample-card--disabled {
           opacity: 0.5;
           cursor: not-allowed;
+        }
+        .sample-card--uploading {
+          opacity: 0.7;
+          pointer-events: none;
         }
         .sample-card img {
           width: 100%;
@@ -71,29 +105,49 @@ export function SampleGallery({ onSelect, disabled }: SampleGalleryProps) {
           overflow: hidden;
           text-overflow: ellipsis;
         }
+        .sample-upload-indicator {
+          position: absolute;
+          inset: 0;
+          background: rgba(255,255,255,0.6);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 0.75rem;
+          color: var(--color-text);
+        }
+        .sample-error {
+          color: var(--color-accent);
+          font-size: 0.75rem;
+          text-align: center;
+        }
       `}</style>
 
       <p className="sample-gallery-title">Or try a sample image</p>
+      {error && <p className="sample-error">{error}</p>}
       <div className="sample-grid">
         {SAMPLES.map((sample) => {
           const url = `/samples/${sample.file}`;
+          const isUploading = uploading === sample.file;
           return (
             <div
-              key={sample.id}
-              className={`sample-card${disabled ? " sample-card--disabled" : ""}`}
+              key={sample.file}
+              className={`sample-card${disabled ? " sample-card--disabled" : ""}${isUploading ? " sample-card--uploading" : ""}`}
               role="button"
               tabIndex={disabled ? -1 : 0}
               aria-label={`Select ${sample.label}`}
-              onClick={() => !disabled && onSelect(sample.id, url)}
+              onClick={() => handleSelect(sample.file)}
               onKeyDown={(e) => {
                 if (!disabled && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
-                  onSelect(sample.id, url);
+                  handleSelect(sample.file);
                 }
               }}
             >
               <img src={url} alt={sample.label} loading="lazy" />
               <div className="sample-card-label">{sample.label}</div>
+              {isUploading && (
+                <div className="sample-upload-indicator">Loading...</div>
+              )}
             </div>
           );
         })}
