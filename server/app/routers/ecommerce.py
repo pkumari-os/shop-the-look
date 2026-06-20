@@ -211,7 +211,11 @@ async def identify_garment(
                 "message": exc.message,
                 "retryable": exc.retryable,
             }))
-        except Exception:
+        except Exception as exc:
+            import structlog
+            structlog.get_logger("ecommerce_sse").exception(
+                "sse_unhandled_error", error=str(exc), error_type=type(exc).__name__,
+            )
             yield _sse_event("error", json.dumps({
                 "error": "internal_error",
                 "message": "An unexpected error occurred",
