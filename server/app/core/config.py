@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     ebay_timeout_s: int = Field(default=10, ge=1)
     etsy_api_key: str = ""
     etsy_timeout_s: int = Field(default=10, ge=1)
+    serpapi_api_key: str = ""
+    serpapi_timeout_s: int = Field(default=10, ge=1)
     local_catalog_min_score: float = Field(default=0.20, ge=0.0, le=1.0)
 
     # -- Re-ranker --

@@ -76,6 +76,20 @@ def _create_searchers(settings: Settings, qdrant_wrapper, classifier) -> list[Pr
                 import structlog
 
                 structlog.get_logger(__name__).warning("search_provider_unavailable", provider="etsy", reason="missing_credentials")
+        elif name == "google_shopping":
+            if settings.serpapi_api_key:
+                from app.providers.search.google_shopping import GoogleShoppingSearcher
+
+                searchers.append(
+                    GoogleShoppingSearcher(
+                        api_key=settings.serpapi_api_key,
+                        timeout_s=settings.serpapi_timeout_s,
+                    )
+                )
+            else:
+                import structlog
+
+                structlog.get_logger(__name__).warning("search_provider_unavailable", provider="google_shopping", reason="missing_credentials")
         elif name == "local_catalog":
             if qdrant_wrapper is not None:
                 from app.providers.search.local_catalog import LocalCatalogSearcher
