@@ -71,8 +71,9 @@ function ShopTheLookView({
   const handleUpload = useCallback(
     (imageId: string, imageUrl: string) => {
       streamRef.current?.abort();
+      generationRef.current++;
       setClickPoint(null);
-      dispatch({ type: "ecomStart", imageId, imageUrl });
+      dispatch({ type: "ecomImageSelected", imageId, imageUrl });
     },
     [dispatch]
   );

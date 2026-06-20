@@ -1,12 +1,22 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _find_env_file() -> str | None:
+    """Look for .env in cwd, then parent dirs up to the repo root."""
+    for candidate in (Path.cwd(), Path.cwd().parent, Path(__file__).resolve().parents[3]):
+        env = candidate / ".env"
+        if env.is_file():
+            return str(env)
+    return None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_find_env_file() or ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )

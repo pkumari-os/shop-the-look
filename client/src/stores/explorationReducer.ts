@@ -38,6 +38,7 @@ export type AppState = EcomState | ExplainerState;
 // ---- Actions ----
 
 export type EcomAction =
+  | { type: "ecomImageSelected"; imageId: string; imageUrl: string }
   | { type: "ecomStart"; imageId: string; imageUrl: string }
   | { type: "ecomProgress"; stage: "classifying" | "identifying" | "searching" }
   | { type: "ecomIdentified"; item: IdentifiedItem }
@@ -93,13 +94,23 @@ export function explorationReducer(state: AppState, action: AppAction): AppState
   const ecom = state as EcomState;
 
   switch (action.type) {
+    case "ecomImageSelected":
+      return {
+        ...initialEcomState,
+        imageId: action.imageId,
+        imageUrl: action.imageUrl,
+      };
+
     case "ecomStart":
       if (ecom.loading) return ecom; // ignore duplicate clicks while in-flight
       return {
-        ...initialEcomState,
+        ...ecom,
         stage: "classifying",
-        imageId: action.imageId,
-        imageUrl: action.imageUrl,
+        item: null,
+        products: [],
+        totalCount: 0,
+        error: null,
+        retryable: false,
         loading: true,
         lastRequest: { imageId: action.imageId, imageUrl: action.imageUrl },
       };
