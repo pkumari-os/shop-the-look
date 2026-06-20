@@ -115,8 +115,11 @@ class QwenVLAnalyzer(VisionAnalyzer):
 
 def _prepare_image(image_bytes: bytes) -> tuple[str, str]:
     img = Image.open(io.BytesIO(image_bytes))
+
+    # Preserve alpha for PNG output; flatten to RGB for JPEG output.
+    has_alpha = img.mode in ("RGBA", "LA", "P")
     if img.mode not in ("RGB", "RGBA"):
-        img = img.convert("RGB")
+        img = img.convert("RGBA" if has_alpha else "RGB")
 
     w, h = img.size
     max_dim = max(w, h)
@@ -124,16 +127,30 @@ def _prepare_image(image_bytes: bytes) -> tuple[str, str]:
         scale = MAX_SIDE / max_dim
         img = img.resize((int(w * scale), int(h * scale)), Image.Resampling.LANCZOS)
 
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=95)
-    encoded = buf.getvalue()
-    mime = "image/jpeg"
-
-    if len(encoded) > MAX_BYTES:
+    # JPEG cannot encode alpha. Flatten to RGB for JPEG; keep alpha for PNG.
+    if img.mode == "RGBA":
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         encoded = buf.getvalue()
         mime = "image/png"
+        if len(encoded) > MAX_BYTES:
+            # Fall back to JPEG by flattening onto white background.
+            rgb = Image.new("RGB", img.size, (255, 255, 255))
+            rgb.paste(img, mask=img.split()[3])
+            buf = io.BytesIO()
+            rgb.save(buf, format="JPEG", quality=95)
+            encoded = buf.getvalue()
+            mime = "image/jpeg"
+    else:
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=95)
+        encoded = buf.getvalue()
+        mime = "image/jpeg"
+        if len(encoded) > MAX_BYTES:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            encoded = buf.getvalue()
+            mime = "image/png"
 
     return base64.b64encode(encoded).decode("ascii"), mime
 
