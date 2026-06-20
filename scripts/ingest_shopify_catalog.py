@@ -27,8 +27,9 @@ from app.providers.factory import create_fashion_classifier, get_taxonomy  # noq
 from app.storage.qdrant_client import QdrantWrapper  # noqa: E402
 
 
-def hash16(raw: str) -> str:
-    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+def hash16(raw: str) -> int:
+    """Produce a deterministic positive integer ID for Qdrant."""
+    return int(hashlib.sha256(raw.encode()).hexdigest()[:16], 16)
 
 
 def infer_category(raw: dict, taxonomy_categories: set[str]) -> str | None:
