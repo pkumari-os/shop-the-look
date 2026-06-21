@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import time
 
 from app.core.logging import get_logger
 from app.models.domain import IdentifiedItem, ProductMatch
@@ -42,20 +43,58 @@ class SearchFanOut:
         garment_vector: list[float] | None,
     ) -> list[ProductMatch]:
         if not self._searchers:
+            log.warning("fanout_no_searchers_registered")
             return []
 
-        coros = [s.search(item, garment_vector) for s in self._searchers]
-        results = await asyncio.gather(*coros, return_exceptions=True)
+        names = [s.name for s in self._searchers]
+        log.info(
+            "fanout_start",
+            searchers=names,
+            has_garment_vector=garment_vector is not None,
+        )
 
-        merged: list[ProductMatch] = []
-        for searcher, result in zip(self._searchers, results):
-            if isinstance(result, Exception):
+        async def _run_one(searcher: ProductSearcher):
+            start = time.perf_counter()
+            try:
+                items = await searcher.search(item, garment_vector)
+                latency_ms = int((time.perf_counter() - start) * 1000)
+                log.info(
+                    "searcher_success",
+                    searcher=searcher.name,
+                    result_count=len(items),
+                    latency_ms=latency_ms,
+                )
+                return items
+            except Exception as exc:
+                latency_ms = int((time.perf_counter() - start) * 1000)
                 log.warning(
                     "searcher_failed",
                     searcher=searcher.name,
-                    error=str(result),
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    latency_ms=latency_ms,
                 )
+                raise
+
+        coros = [_run_one(s) for s in self._searchers]
+        results = await asyncio.gather(*coros, return_exceptions=True)
+
+        per_source: dict[str, int] = {}
+        merged: list[ProductMatch] = []
+        for searcher, result in zip(self._searchers, results):
+            if isinstance(result, Exception):
+                per_source[searcher.name] = 0
                 continue
+            per_source[searcher.name] = len(result)
             merged.extend(result)
 
-        return dedupe(merged)[:MAX_CANDIDATES]
+        deduped = dedupe(merged)
+        capped = deduped[:MAX_CANDIDATES]
+        log.info(
+            "fanout_done",
+            per_source=per_source,
+            total_before_dedupe=len(merged),
+            after_dedupe=len(deduped),
+            returned=len(capped),
+        )
+        return capped

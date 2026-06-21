@@ -61,6 +61,14 @@ class QwenVLAnalyzer(VisionAnalyzer):
         image_b64, mime = _prepare_image(marked_image)
         payload = _build_payload(self._model, system_prompt, image_b64, mime)
 
+        log.info(
+            "qwen_request_start",
+            model=self._model,
+            mime=mime,
+            image_b64_chars=len(image_b64),
+            top_k_category=top_k.get("category", [])[:3],
+        )
+
         try:
             raw = await self._chat(payload)
         except VisionError:
@@ -68,10 +76,14 @@ class QwenVLAnalyzer(VisionAnalyzer):
         except httpx.HTTPError as exc:
             raise VisionError("vision_unavailable", f"Ollama unreachable: {exc}") from exc
 
+        log.info("qwen_raw_response", chars=len(raw), preview=raw[:200])
+
         item = parse_identified_item(raw, self._taxonomy)
         if item is not None:
+            log.info("qwen_parse_success", identified=item.model_dump())
             return item
 
+        log.warning("qwen_parse_failed_retrying", raw_preview=raw[:200])
         retry_payload = _build_payload(
             self._model,
             system_prompt,
@@ -86,7 +98,11 @@ class QwenVLAnalyzer(VisionAnalyzer):
         except httpx.HTTPError:
             return None
 
-        return parse_identified_item(raw, self._taxonomy)
+        log.info("qwen_retry_raw_response", chars=len(raw), preview=raw[:200])
+        item = parse_identified_item(raw, self._taxonomy)
+        if item is None:
+            log.warning("qwen_retry_failed_returning_none", raw_preview=raw[:200])
+        return item
 
     async def _chat(self, payload: dict) -> str:
         client = self._get_client()

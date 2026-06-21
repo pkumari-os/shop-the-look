@@ -40,18 +40,22 @@ class LocalCatalogSearcher(ProductSearcher):
             return []
 
         vector = garment_vector
+        used_fallback = False
         if vector is None and self._classifier is not None:
             text = " ".join(filter(None, [item.color, item.pattern, item.category]))
             if text.strip():
                 try:
                     vector = await self._classifier.encode_text(text)
-                except Exception:
-                    log.warning("text_encoding_fallback_failed")
+                    used_fallback = True
+                except Exception as exc:
+                    log.warning("text_encoding_fallback_failed", error=str(exc))
                     return []
             else:
+                log.info("local_catalog_skip", reason="empty_text_for_fallback")
                 return []
 
         if vector is None:
+            log.info("local_catalog_skip", reason="no_vector_available")
             return []
 
         filters: dict = {}
@@ -62,6 +66,14 @@ class LocalCatalogSearcher(ProductSearcher):
             should_filters["color"] = item.color
         filters["in_stock"] = True
 
+        log.info(
+            "local_catalog_request",
+            filters=filters,
+            should_filters=should_filters,
+            min_score=self._min_score,
+            text_fallback=used_fallback,
+        )
+
         try:
             hits = self._qdrant.search_products(
                 vector=vector,
@@ -71,6 +83,7 @@ class LocalCatalogSearcher(ProductSearcher):
                 score_threshold=self._min_score,
             )
         except Exception as exc:
+            log.warning("local_catalog_qdrant_error", error=str(exc), error_type=type(exc).__name__)
             raise SearchError(
                 "local_catalog_unavailable",
                 f"Qdrant search failed: {exc}",
@@ -78,9 +91,12 @@ class LocalCatalogSearcher(ProductSearcher):
             ) from exc
 
         results: list[ProductMatch] = []
+        dropped_below_threshold = 0
+        dropped_validation = 0
         for hit in hits:
             score = hit.get("score", 0.0)
             if score < self._min_score:
+                dropped_below_threshold += 1
                 continue
             payload = hit.get("payload", {})
             try:
@@ -100,8 +116,18 @@ class LocalCatalogSearcher(ProductSearcher):
                     score=score,
                 )
                 results.append(match)
-            except Exception:
-                log.debug("skip_invalid_hit", hit_id=hit.get("id"))
+            except Exception as exc:
+                dropped_validation += 1
+                log.debug("skip_invalid_hit", hit_id=hit.get("id"), error=str(exc))
                 continue
+
+        log.info(
+            "local_catalog_response",
+            raw_hits=len(hits),
+            results=len(results),
+            dropped_below_threshold=dropped_below_threshold,
+            dropped_validation=dropped_validation,
+            top_score=results[0].score if results else None,
+        )
 
         return results
