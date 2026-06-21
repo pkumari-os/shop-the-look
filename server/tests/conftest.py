@@ -74,6 +74,7 @@ def identified_item_fixture() -> IdentifiedItem:
         fabric="cotton",
         brand_cues=None,
         style="boho",
+        gender="women",
         confidence=0.87,
     )
 

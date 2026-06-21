@@ -13,6 +13,7 @@ _DEFAULT_ITEM = IdentifiedItem(
     fabric="cotton",
     brand_cues=None,
     style="boho",
+    gender="women",
     confidence=0.87,
 )
 

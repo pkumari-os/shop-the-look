@@ -14,6 +14,7 @@ export interface IdentifiedItem {
   fabric: string | null;
   brand_cues: string | null;
   style: string | null;
+  gender: string | null;
   confidence: number;
 }
 

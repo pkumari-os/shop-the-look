@@ -19,6 +19,7 @@ export function IdentifiedItemCard({ item }: IdentifiedItemCardProps) {
 
   const attributes: { label: string; value: string }[] = [];
   if (item.category) attributes.push({ label: "Category", value: item.category });
+  if (item.gender) attributes.push({ label: "Gender", value: item.gender });
   if (item.color) attributes.push({ label: "Color", value: item.color });
   if (item.pattern) attributes.push({ label: "Pattern", value: item.pattern });
   if (item.fabric) attributes.push({ label: "Fabric", value: item.fabric });

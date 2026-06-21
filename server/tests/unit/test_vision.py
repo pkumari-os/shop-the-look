@@ -87,6 +87,77 @@ def test_parser_brand_cues_only_allowed(taxonomy):
     assert item.brand_cues == "Nike swoosh"
 
 
+def test_parser_assigns_gender(taxonomy):
+    raw = json.dumps(
+        {
+            "category": "midi dress",
+            "color": "red",
+            "pattern": "floral",
+            "fabric": "cotton",
+            "brand_cues": None,
+            "style": "boho",
+            "gender": "women",
+            "confidence": 0.88,
+        }
+    )
+    item = parse_identified_item(raw, taxonomy)
+    assert item is not None
+    assert item.gender == "women"
+
+
+def test_parser_normalizes_gender_aliases(taxonomy):
+    raw = json.dumps(
+        {
+            "category": "midi dress",
+            "color": "red",
+            "pattern": None,
+            "fabric": None,
+            "brand_cues": None,
+            "style": None,
+            "gender": "female",
+            "confidence": 0.88,
+        }
+    )
+    item = parse_identified_item(raw, taxonomy)
+    assert item is not None
+    assert item.gender == "women"
+
+
+def test_parser_defaults_gender_to_unisex_when_missing(taxonomy):
+    raw = json.dumps(
+        {
+            "category": "t-shirt",
+            "color": "black",
+            "pattern": None,
+            "fabric": None,
+            "brand_cues": None,
+            "style": None,
+            "confidence": 0.7,
+        }
+    )
+    item = parse_identified_item(raw, taxonomy)
+    assert item is not None
+    assert item.gender == "unisex"
+
+
+def test_parser_defaults_gender_to_unisex_for_invalid_value(taxonomy):
+    raw = json.dumps(
+        {
+            "category": "t-shirt",
+            "color": "black",
+            "pattern": None,
+            "fabric": None,
+            "brand_cues": None,
+            "style": None,
+            "gender": "bogus",
+            "confidence": 0.7,
+        }
+    )
+    item = parse_identified_item(raw, taxonomy)
+    assert item is not None
+    assert item.gender == "unisex"
+
+
 @pytest.mark.asyncio
 async def test_mock_returns_none_for_registered_background(taxonomy):
     fixture = Path(__file__).resolve().parents[1] / "fixtures" / "fashion" / "08_background.jpg"

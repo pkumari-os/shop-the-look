@@ -24,6 +24,9 @@ def build_vision_prompt(top_k: dict[str, list[str]], taxonomy: Taxonomy) -> str:
         "- For each axis, pick the single best candidate or use null if none apply.\n"
         "- Do not invent labels outside the candidate list for category, pattern, fabric, color, style.\n"
         '- "brand_cues" is free-form: any visible logo, brand name, or printed text on the garment, else null.\n'
+        '- "gender" must be one of: "women", "men", "unisex", "girls", "boys". '
+        'If the garment is clearly gendered (silhouette, cut, styling), pick the matching label. '
+        'If it is ambiguous or could fit any gender, use "unisex". Do not return null for gender.\n'
         '- "confidence" is your overall confidence in this identification on a 0.0–1.0 scale.\n'
         "\n"
         "Output ONLY this JSON object, with no prose, no markdown, no code fences:\n"
@@ -34,6 +37,7 @@ def build_vision_prompt(top_k: dict[str, list[str]], taxonomy: Taxonomy) -> str:
         '  "fabric":     <string from fabric candidates or null>,\n'
         '  "brand_cues": <string or null>,\n'
         '  "style":      <string from style candidates or null>,\n'
+        '  "gender":     <"women" | "men" | "unisex" | "girls" | "boys">,\n'
         '  "confidence": <number between 0.0 and 1.0>\n'
         "}"
     )

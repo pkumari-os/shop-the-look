@@ -1,6 +1,9 @@
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
 
+VALID_GENDERS = {"women", "men", "unisex", "girls", "boys"}
+
+
 class IdentifiedItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -10,6 +13,7 @@ class IdentifiedItem(BaseModel):
     fabric: str | None = None
     brand_cues: str | None = None
     style: str | None = None
+    gender: str | None = None  # women | men | unisex | girls | boys
     confidence: float = Field(ge=0.0, le=1.0)
 
 
