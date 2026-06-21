@@ -19,12 +19,12 @@ import httpx
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "server" / "tests" / "fixtures" / "fashion"
 FIXTURES = [
-    ("01_red_dress.jpg", 0.5, 0.5),
-    ("02_denim_jacket.jpg", 0.5, 0.4),
-    ("03_white_sneakers.jpg", 0.5, 0.7),
+    ("01_red_dress.png", 0.5, 0.5),
+    ("02_denim_jacket.png", 0.5, 0.4),
+    ("03_white_sneaker.png", 0.5, 0.7),
     ("04_chinos.jpg", 0.5, 0.5),
     ("05_houndstooth_blazer.jpg", 0.5, 0.4),
-    ("06_paisley_scarf.jpg", 0.5, 0.3),
+    ("06_paisley_scarf.png", 0.5, 0.3),
     ("07_leather_boots.jpg", 0.5, 0.6),
     ("08_background.jpg", 0.8, 0.3),
     ("09_logo_tee.jpg", 0.5, 0.4),

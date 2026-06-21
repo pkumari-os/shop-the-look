@@ -8,12 +8,12 @@ from PIL import Image
 
 FIXTURE_DIR = Path(__file__).parent.parent / "fixtures" / "fashion"
 EXPECTED_FIXTURES = [
-    "01_red_dress.jpg",
-    "02_denim_jacket.jpg",
-    "03_white_sneakers.jpg",
+    "01_red_dress.png",
+    "02_denim_jacket.png",
+    "03_white_sneaker.png",
     "04_chinos.jpg",
     "05_houndstooth_blazer.jpg",
-    "06_paisley_scarf.jpg",
+    "06_paisley_scarf.png",
     "07_leather_boots.jpg",
     "08_background.jpg",
     "09_logo_tee.jpg",
@@ -60,7 +60,7 @@ class TestMockProviders:
 
     @pytest.mark.asyncio
     async def test_mock_fashion_clip_vector_length(self, mock_fashion_clip):
-        data = (FIXTURE_DIR / "01_red_dress.jpg").read_bytes()
+        data = (FIXTURE_DIR / "01_red_dress.png").read_bytes()
         result = await mock_fashion_clip.classify(data)
         assert len(result.garment_vector) == 768
         for axis in ("category", "pattern", "fabric", "color", "style"):

@@ -7,12 +7,12 @@ interface SampleGalleryProps {
 }
 
 const SAMPLES = [
-  { file: "01_red_dress.jpg", label: "Red Dress" },
-  { file: "02_denim_jacket.jpg", label: "Denim Jacket" },
-  { file: "03_white_sneakers.jpg", label: "White Sneakers" },
+  { file: "01_red_dress.png", label: "Red Dress" },
+  { file: "02_denim_jacket.png", label: "Denim Jacket" },
+  { file: "03_white_sneaker.png", label: "White Sneaker" },
   { file: "04_chinos.jpg", label: "Chinos" },
   { file: "05_houndstooth_blazer.jpg", label: "Houndstooth Blazer" },
-  { file: "06_paisley_scarf.jpg", label: "Paisley Scarf" },
+  { file: "06_paisley_scarf.png", label: "Paisley Scarf" },
   { file: "07_leather_boots.jpg", label: "Leather Boots" },
   { file: "08_background.jpg", label: "Background" },
   { file: "09_logo_tee.jpg", label: "Logo Tee" },
