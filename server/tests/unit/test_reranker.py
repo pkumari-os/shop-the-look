@@ -69,6 +69,24 @@ def test_cosine_opposite_vectors():
     assert cosine(a, b) == pytest.approx(-1.0)
 
 
+def test_cosine_renormalizes_drifted_vectors():
+    """Cosine should still return [-1, 1] when input vectors are not unit length."""
+    a = [2.0, 0.0]  # not normalized
+    b = [2.0, 0.0]
+    assert cosine(a, b) == pytest.approx(1.0)
+
+
+def test_cosine_handles_zero_vector_safely():
+    a = [0.0, 0.0, 0.0]
+    b = [1.0, 0.0, 0.0]
+    assert cosine(a, b) == 0.0
+
+
+def test_cosine_handles_mismatched_lengths():
+    assert cosine([1.0, 0.0], [1.0]) == 0.0
+    assert cosine([], [1.0]) == 0.0
+
+
 # ---------------------------------------------------------------------------
 # Re-ranker
 # ---------------------------------------------------------------------------
