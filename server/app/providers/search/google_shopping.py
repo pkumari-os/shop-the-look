@@ -6,6 +6,7 @@ Free tier: 250 searches/month. Sign up at https://serpapi.com
 
 import hashlib
 import random
+from urllib.parse import quote_plus
 
 import httpx
 
@@ -21,6 +22,44 @@ SERPAPI_URL = "https://serpapi.com/search"
 
 def _hash16(raw: str) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def _build_search_query(item: IdentifiedItem) -> str:
+    """Construct a Google Shopping query string from identified attributes.
+
+    Includes gender modifier when available so results match the right
+    department (women's vs men's vs unisex).
+    """
+    parts: list[str] = []
+    gender = getattr(item, "gender", None)
+    if gender and gender.lower() not in ("unisex", "unknown", "none"):
+        parts.append(f"{gender}'s" if gender.lower() in ("women", "men") else gender)
+    for value in (item.color, item.pattern, item.category):
+        if value:
+            parts.append(value)
+    return " ".join(parts).strip()
+
+
+def _pick_product_url(r: dict) -> str | None:
+    """Return the best available product URL from a SerpApi result.
+
+    Prefer direct retailer links, fall back to Google Shopping product page,
+    and finally a Google Shopping search URL keyed to the product title.
+    """
+    # SerpApi sometimes exposes a direct outbound 'link' (eBay, retailer site).
+    for key in ("link", "product_link", "merchant_link", "serpapi_product_api"):
+        url = r.get(key)
+        if isinstance(url, str) and url.startswith(("http://", "https://")):
+            return url
+
+    product_id = r.get("product_id")
+    if product_id:
+        return f"https://www.google.com/shopping/product/{product_id}"
+
+    title = r.get("title")
+    if title:
+        return f"https://www.google.com/search?tbm=shop&q={quote_plus(title)}"
+    return None
 
 
 class GoogleShoppingSearcher(ProductSearcher):
@@ -52,8 +91,9 @@ class GoogleShoppingSearcher(ProductSearcher):
         item: IdentifiedItem,
         garment_vector: list[float] | None,
     ) -> list[ProductMatch]:
-        q = " ".join(filter(None, [item.color, item.pattern, item.category]))
-        if not q.strip():
+        q = _build_search_query(item)
+        if not q:
+            log.info("google_shopping_skip", reason="empty_query")
             return []
 
         client = self._get_client()
@@ -65,14 +105,31 @@ class GoogleShoppingSearcher(ProductSearcher):
             "api_key": self._api_key,
         }
 
+        log.info("google_shopping_request", query=q)
         data = await self._request_with_retry(client, params)
-        shopping_results = data.get("shopping_results", [])
+
+        # SerpApi exposes both 'shopping_results' (main grid) and
+        # 'inline_shopping_results' (carousel). Combine when present.
+        raw_results: list[dict] = []
+        for key in ("shopping_results", "inline_shopping_results"):
+            value = data.get(key)
+            if isinstance(value, list):
+                raw_results.extend(value)
 
         results: list[ProductMatch] = []
-        for item_data in shopping_results:
-            match = self._map_result(item_data)
+        dropped = {"no_title": 0, "no_image": 0, "no_price": 0, "validation": 0}
+        for item_data in raw_results:
+            match = self._map_result(item_data, dropped)
             if match is not None:
                 results.append(match)
+
+        log.info(
+            "google_shopping_response",
+            query=q,
+            raw_count=len(raw_results),
+            mapped_count=len(results),
+            dropped=dropped,
+        )
         return results
 
     async def _request_with_retry(
@@ -129,23 +186,32 @@ class GoogleShoppingSearcher(ProductSearcher):
         )
 
     @staticmethod
-    def _map_result(r: dict) -> ProductMatch | None:
+    def _map_result(r: dict, dropped: dict[str, int] | None = None) -> ProductMatch | None:
+        if dropped is None:
+            dropped = {"no_title": 0, "no_image": 0, "no_price": 0, "validation": 0}
         try:
             title = (r.get("title") or "").strip()[:200]
             if not title:
+                dropped["no_title"] += 1
                 return None
 
             thumbnail = r.get("thumbnail")
             if not thumbnail:
+                dropped["no_image"] += 1
                 return None
 
             extracted_price = r.get("extracted_price")
             if extracted_price is None or extracted_price <= 0:
+                dropped["no_price"] += 1
+                return None
+
+            product_url = _pick_product_url(r)
+            if not product_url:
+                dropped["validation"] += 1
                 return None
 
             product_id = r.get("product_id", "")
-            link = r.get("link", "")
-            source = r.get("source", "Google Shopping")
+            source = r.get("source") or "Google Shopping"
 
             return ProductMatch(
                 id=_hash16(f"google_shopping:{product_id or title}"),
@@ -155,14 +221,15 @@ class GoogleShoppingSearcher(ProductSearcher):
                 price_cents=round(float(extracted_price) * 100),
                 currency="USD",
                 image_url=thumbnail,
-                product_url=link or f"https://www.google.com/shopping",
+                product_url=product_url,
                 category=None,
                 color=None,
-                brand=None,
+                brand=r.get("brand"),
                 in_stock=True,
                 score=None,
             )
         except (ValueError, KeyError, TypeError):
+            dropped["validation"] += 1
             return None
 
     async def aclose(self) -> None:

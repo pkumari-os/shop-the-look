@@ -5,7 +5,11 @@ import pytest
 
 from app.core.exceptions import ProviderError, SearchError
 from app.models.domain import IdentifiedItem
-from app.providers.search.google_shopping import GoogleShoppingSearcher
+from app.providers.search.google_shopping import (
+    GoogleShoppingSearcher,
+    _build_search_query,
+    _pick_product_url,
+)
 
 
 @pytest.fixture()
@@ -200,4 +204,112 @@ async def test_no_shopping_results_key(identified_item):
 
     results = await searcher.search(identified_item, None)
     assert results == []
+    await searcher.aclose()
+
+
+# ---------------------------------------------------------------------------
+# Query builder
+# ---------------------------------------------------------------------------
+
+
+def test_query_includes_gender_for_women():
+    item = IdentifiedItem(
+        category="midi dress", color="red", pattern="floral",
+        fabric="cotton", brand_cues=None, style="boho",
+        gender="women", confidence=0.9,
+    )
+    assert _build_search_query(item) == "women's red floral midi dress"
+
+
+def test_query_includes_gender_for_men():
+    item = IdentifiedItem(
+        category="chinos", color="beige", pattern="solid",
+        fabric="cotton", brand_cues=None, style="casual",
+        gender="men", confidence=0.9,
+    )
+    assert _build_search_query(item) == "men's beige solid chinos"
+
+
+def test_query_omits_gender_for_unisex():
+    item = IdentifiedItem(
+        category="t-shirt", color="black", pattern="solid",
+        fabric="cotton", brand_cues=None, style="casual",
+        gender="unisex", confidence=0.9,
+    )
+    assert _build_search_query(item) == "black solid t-shirt"
+
+
+def test_query_omits_gender_when_none():
+    item = IdentifiedItem(
+        category="hoodie", color="navy", pattern=None,
+        fabric=None, brand_cues=None, style=None,
+        gender=None, confidence=0.6,
+    )
+    assert _build_search_query(item) == "navy hoodie"
+
+
+def test_query_empty_when_all_attrs_null():
+    item = IdentifiedItem(
+        category=None, color=None, pattern=None,
+        fabric=None, brand_cues=None, style=None,
+        gender="unisex", confidence=0.1,
+    )
+    assert _build_search_query(item) == ""
+
+
+# ---------------------------------------------------------------------------
+# URL picker
+# ---------------------------------------------------------------------------
+
+
+def test_url_picker_prefers_direct_link():
+    r = {
+        "link": "https://www.nordstrom.com/s/red-dress/123",
+        "product_link": "https://www.google.com/shopping/product/456",
+    }
+    assert _pick_product_url(r) == "https://www.nordstrom.com/s/red-dress/123"
+
+
+def test_url_picker_falls_back_to_product_link():
+    r = {"product_link": "https://www.google.com/shopping/product/456"}
+    assert _pick_product_url(r) == "https://www.google.com/shopping/product/456"
+
+
+def test_url_picker_constructs_google_product_url():
+    r = {"product_id": "999"}
+    assert _pick_product_url(r) == "https://www.google.com/shopping/product/999"
+
+
+def test_url_picker_falls_back_to_search_url():
+    r = {"title": "Red Floral Midi Dress"}
+    assert "tbm=shop" in (_pick_product_url(r) or "")
+    assert "Red+Floral+Midi+Dress" in (_pick_product_url(r) or "")
+
+
+def test_url_picker_returns_none_when_nothing_usable():
+    assert _pick_product_url({}) is None
+
+
+@pytest.mark.asyncio
+async def test_search_uses_direct_link_not_google_redirect(identified_item):
+    response = {
+        "shopping_results": [
+            {
+                "title": "Red Dress",
+                "extracted_price": 50.0,
+                "thumbnail": "https://example.com/img.jpg",
+                "link": "https://www.realretailer.com/products/red-dress",
+                "product_link": "https://www.google.com/shopping/product/123",
+                "source": "RealRetailer",
+            },
+        ]
+    }
+
+    transport = httpx.MockTransport(lambda r: httpx.Response(200, json=response))
+    client = httpx.AsyncClient(transport=transport, base_url="https://serpapi.com")
+    searcher = GoogleShoppingSearcher("key", client=client)
+
+    results = await searcher.search(identified_item, None)
+    assert len(results) == 1
+    assert str(results[0].product_url) == "https://www.realretailer.com/products/red-dress"
     await searcher.aclose()
