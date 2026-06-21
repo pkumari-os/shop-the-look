@@ -105,6 +105,10 @@ export function explorationReducer(state: AppState, action: AppAction): AppState
       if (ecom.loading) return ecom; // ignore duplicate clicks while in-flight
       return {
         ...ecom,
+        // Defensively repopulate imageId/imageUrl from the action payload so
+        // a reset-then-start sequence cannot lose the displayed image.
+        imageId: action.imageId,
+        imageUrl: action.imageUrl,
         stage: "classifying",
         item: null,
         products: [],

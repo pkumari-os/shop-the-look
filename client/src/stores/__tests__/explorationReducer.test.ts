@@ -146,6 +146,29 @@ describe("explorationReducer — ShopTheLook", () => {
     expect(ecom.loading).toBe(false);
   });
 
+  it("ecomStart preserves imageId/imageUrl after a prior reset", () => {
+    // Regression: handleClick used to dispatch ecomReset then ecomStart,
+    // which wiped the displayed image because ecomStart only wrote
+    // imageId/imageUrl into lastRequest, not into the top-level state.
+    // Lock in the invariant that ecomStart repopulates the canvas image.
+    let s = explorationReducer(initialState, {
+      type: "ecomImageSelected",
+      imageId: "abc",
+      imageUrl: "/img.jpg",
+    });
+    s = explorationReducer(s, { type: "ecomReset" });
+    s = explorationReducer(s, {
+      type: "ecomStart",
+      imageId: "abc",
+      imageUrl: "/img.jpg",
+    });
+    const ecom = s as EcomState;
+    expect(ecom.imageId).toBe("abc");
+    expect(ecom.imageUrl).toBe("/img.jpg");
+    expect(ecom.stage).toBe("classifying");
+    expect(ecom.loading).toBe(true);
+  });
+
   it("setVariant to explainer changes variant", () => {
     const s = explorationReducer(initialState, {
       type: "setVariant",

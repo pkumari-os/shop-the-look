@@ -91,7 +91,9 @@ function ShopTheLookView({
       // Increment generation counter to ignore stale callbacks
       const gen = ++generationRef.current;
 
-      dispatch({ type: "ecomReset" });
+      // ecomStart already clears per-click state (item, products, error,
+      // retryable). Do NOT dispatch ecomReset here — it would wipe imageId
+      // and imageUrl, causing the canvas to disappear mid-analysis.
       dispatch({
         type: "ecomStart",
         imageId: state.imageId,
