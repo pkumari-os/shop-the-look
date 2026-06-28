@@ -129,3 +129,4 @@ data/generated/
 data/qdrant/
 data/catalog/raw/
 data/catalog/embeddings/*.npy
+flux_Kontext_test/
