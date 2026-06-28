@@ -12,9 +12,9 @@ export default defineConfig({
     host: "0.0.0.0",
     port: 5173,
     proxy: {
-      "/api": "http://localhost:8000",
-      "/health": "http://localhost:8000",
-      "/generated": "http://localhost:8000",
+      "/api": `http://${process.env.API_HOST ?? "localhost"}:8000`,
+      "/health": `http://${process.env.API_HOST ?? "localhost"}:8000`,
+      "/generated": `http://${process.env.API_HOST ?? "localhost"}:8000`,
     },
   },
 });

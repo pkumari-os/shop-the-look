@@ -8,8 +8,11 @@ services:
     volumes:
       - ./server:/app
       - ./data:/app/data
+    env_file:
+      - .env
     environment:
       - VLLM_BASE_URL=http://host.docker.internal:11434
+      - QDRANT_URL=http://qdrant:6333
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -22,6 +25,8 @@ services:
     volumes:
       - ./client:/app
       - /app/node_modules
+    environment:
+      - API_HOST=server
 
   qdrant:
     image: qdrant/qdrant:v1.17.1
