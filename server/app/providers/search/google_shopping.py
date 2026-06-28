@@ -43,6 +43,36 @@ def _build_search_query(item: IdentifiedItem) -> str:
     return " ".join(parts).strip()
 
 
+_SYMBOL_TO_CURRENCY: dict[str, str] = {
+    "₹": "INR",
+    "€": "EUR",
+    "£": "GBP",
+    "¥": "JPY",
+    "A$": "AUD",
+    "C$": "CAD",
+    "S$": "SGD",
+    "$": "USD",  # plain $ checked last so multi-char prefixes match first
+}
+
+
+def _infer_currency(r: dict) -> str:
+    """Infer ISO 4217 currency from a SerpApi shopping result.
+
+    Prefers the explicit ``currency`` field when SerpApi includes it.
+    Falls back to parsing the leading symbol of the ``price`` string
+    (e.g. "₹1,299" → "INR") because SerpApi does not populate ``currency``
+    for all locales (e.g. gl=in returns Indian prices without the field).
+    """
+    raw = (r.get("currency") or "").strip().upper()
+    if len(raw) == 3:
+        return raw
+    price_str = (r.get("price") or "").strip()
+    for symbol, code in _SYMBOL_TO_CURRENCY.items():
+        if price_str.startswith(symbol):
+            return code
+    return "USD"
+
+
 def _pick_product_url(r: dict) -> str | None:
     """Return the best available product URL from a SerpApi result.
 
@@ -217,19 +247,13 @@ class GoogleShoppingSearcher(ProductSearcher):
             product_id = r.get("product_id", "")
             source = r.get("source") or "Google Shopping"
 
-            # SerpApi returns an ISO 4217 currency code per result (e.g. "INR",
-            # "USD", "GBP"). Fall back to "USD" only when the field is absent or
-            # malformed so the Pydantic min/max_length=3 constraint is satisfied.
-            raw_currency = (r.get("currency") or "USD").strip().upper()
-            currency_code = raw_currency if len(raw_currency) == 3 else "USD"
-
             return ProductMatch(
                 id=_hash16(f"google_shopping:{product_id or title}"),
                 title=title,
                 retailer="google_shopping",
                 retailer_display=source,
                 price_cents=round(float(extracted_price) * 100),
-                currency=currency_code,
+                currency=_infer_currency(r),
                 image_url=thumbnail,
                 product_url=product_url,
                 category=None,

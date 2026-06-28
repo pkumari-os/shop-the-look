@@ -8,6 +8,7 @@ from app.models.domain import IdentifiedItem
 from app.providers.search.google_shopping import (
     GoogleShoppingSearcher,
     _build_search_query,
+    _infer_currency,
     _pick_product_url,
 )
 
@@ -331,3 +332,36 @@ async def test_search_uses_direct_link_not_google_redirect(identified_item):
     assert len(results) == 1
     assert str(results[0].product_url) == "https://www.realretailer.com/products/red-dress"
     await searcher.aclose()
+
+
+# ---------------------------------------------------------------------------
+# Currency inference
+# ---------------------------------------------------------------------------
+
+
+def test_infer_currency_explicit_field():
+    assert _infer_currency({"currency": "INR", "price": "₹1,299"}) == "INR"
+
+
+def test_infer_currency_falls_back_to_price_symbol_inr():
+    assert _infer_currency({"price": "₹1,299"}) == "INR"
+
+
+def test_infer_currency_falls_back_to_price_symbol_usd():
+    assert _infer_currency({"price": "$89.99"}) == "USD"
+
+
+def test_infer_currency_falls_back_to_price_symbol_gbp():
+    assert _infer_currency({"price": "£49.99"}) == "GBP"
+
+
+def test_infer_currency_falls_back_to_price_symbol_eur():
+    assert _infer_currency({"price": "€39.00"}) == "EUR"
+
+
+def test_infer_currency_no_fields_defaults_usd():
+    assert _infer_currency({}) == "USD"
+
+
+def test_infer_currency_malformed_explicit_field_falls_back_to_price():
+    assert _infer_currency({"currency": "XX", "price": "₹500"}) == "INR"
