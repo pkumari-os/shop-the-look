@@ -217,13 +217,19 @@ class GoogleShoppingSearcher(ProductSearcher):
             product_id = r.get("product_id", "")
             source = r.get("source") or "Google Shopping"
 
+            # SerpApi returns an ISO 4217 currency code per result (e.g. "INR",
+            # "USD", "GBP"). Fall back to "USD" only when the field is absent or
+            # malformed so the Pydantic min/max_length=3 constraint is satisfied.
+            raw_currency = (r.get("currency") or "USD").strip().upper()
+            currency_code = raw_currency if len(raw_currency) == 3 else "USD"
+
             return ProductMatch(
                 id=_hash16(f"google_shopping:{product_id or title}"),
                 title=title,
                 retailer="google_shopping",
                 retailer_display=source,
                 price_cents=round(float(extracted_price) * 100),
-                currency="USD",
+                currency=currency_code,
                 image_url=thumbnail,
                 product_url=product_url,
                 category=None,

@@ -6,11 +6,17 @@ interface ProductCardProps {
 }
 
 function formatPrice(cents: number, currency: string): string {
-  const amount = (cents / 100).toFixed(2);
-  if (currency === "USD") return `$${amount}`;
-  if (currency === "GBP") return `\u00A3${amount}`;
-  if (currency === "EUR") return `\u20AC${amount}`;
-  return `${amount} ${currency}`;
+  const amount = cents / 100;
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
+  }
 }
 
 export function ProductCard({ product }: ProductCardProps) {
