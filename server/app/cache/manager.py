@@ -27,12 +27,16 @@ _NAMESPACE_TTL: dict[str, float | None] = {
 def canonical_attrs_json(item_dict: dict) -> str:
     """Produce a canonical JSON string for cache key generation.
 
-    Strips brand_cues and confidence, lowercases all values, sorts keys.
+    Strips only confidence (a float that does not affect search results).
+    brand_cues is included so that a branded item gets its own cache entry
+    distinct from the same item without a brand — preventing cross-brand
+    cache pollution when brand_cues influences the SerpApi query.
+    Lowercases all string values and sorts keys for determinism.
     Null values become empty strings.
     """
     filtered = {}
     for k in sorted(item_dict.keys()):
-        if k in ("brand_cues", "confidence"):
+        if k == "confidence":
             continue
         v = item_dict[k]
         if v is None:

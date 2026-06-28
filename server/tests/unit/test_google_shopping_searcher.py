@@ -218,7 +218,7 @@ def test_query_includes_gender_for_women():
         fabric="cotton", brand_cues=None, style="boho",
         gender="women", confidence=0.9,
     )
-    assert _build_search_query(item) == "women's red floral midi dress"
+    assert _build_search_query(item) == "women's red cotton floral midi dress"
 
 
 def test_query_includes_gender_for_men():
@@ -227,7 +227,7 @@ def test_query_includes_gender_for_men():
         fabric="cotton", brand_cues=None, style="casual",
         gender="men", confidence=0.9,
     )
-    assert _build_search_query(item) == "men's beige solid chinos"
+    assert _build_search_query(item) == "men's beige cotton solid chinos"
 
 
 def test_query_omits_gender_for_unisex():
@@ -236,7 +236,7 @@ def test_query_omits_gender_for_unisex():
         fabric="cotton", brand_cues=None, style="casual",
         gender="unisex", confidence=0.9,
     )
-    assert _build_search_query(item) == "black solid t-shirt"
+    assert _build_search_query(item) == "black cotton solid t-shirt"
 
 
 def test_query_omits_gender_when_none():
@@ -255,6 +255,24 @@ def test_query_empty_when_all_attrs_null():
         gender="unisex", confidence=0.1,
     )
     assert _build_search_query(item) == ""
+
+
+def test_query_includes_brand_cues_first():
+    item = IdentifiedItem(
+        category="hiking boots", color="brown", pattern=None,
+        fabric="leather", brand_cues="Timberland", style="casual",
+        gender="men", confidence=0.95,
+    )
+    assert _build_search_query(item) == "Timberland men's brown leather hiking boots"
+
+
+def test_query_includes_fabric_without_brand():
+    item = IdentifiedItem(
+        category="midi dress", color="red", pattern="floral",
+        fabric="silk", brand_cues=None, style="elegant",
+        gender="women", confidence=0.9,
+    )
+    assert _build_search_query(item) == "women's red silk floral midi dress"
 
 
 # ---------------------------------------------------------------------------

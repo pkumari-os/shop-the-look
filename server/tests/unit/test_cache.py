@@ -46,24 +46,33 @@ class TestCanonicalAttrs:
         b = canonical_attrs_json({"category": "midi dress", "color": "red"})
         assert a == b
 
-    def test_strips_brand_cues_and_confidence(self):
-        with_extra = {
+    def test_strips_confidence_only(self):
+        with_confidence = {
             "category": "dress",
             "color": "red",
-            "brand_cues": "Zara",
             "confidence": 0.9,
         }
-        without = {"category": "dress", "color": "red"}
-        assert canonical_attrs_json(with_extra) == canonical_attrs_json(without)
+        without_confidence = {"category": "dress", "color": "red"}
+        assert canonical_attrs_json(with_confidence) == canonical_attrs_json(without_confidence)
+
+    def test_brand_cues_included_in_key(self):
+        with_brand = {"category": "dress", "color": "red", "brand_cues": "Zara"}
+        without_brand = {"category": "dress", "color": "red"}
+        assert canonical_attrs_json(with_brand) != canonical_attrs_json(without_brand)
 
     def test_null_treated_as_empty(self):
         a = canonical_attrs_json({"category": None})
         b = canonical_attrs_json({"category": ""})
         assert a == b
 
-    def test_items_differing_only_in_brand_same_key(self):
+    def test_items_differing_only_in_brand_get_different_keys(self):
         item_a = {"category": "dress", "color": "red", "brand_cues": "Zara", "confidence": 0.9}
         item_b = {"category": "dress", "color": "red", "brand_cues": "H&M", "confidence": 0.5}
+        assert search_cache_key(item_a) != search_cache_key(item_b)
+
+    def test_items_differing_only_in_confidence_same_key(self):
+        item_a = {"category": "dress", "color": "red", "brand_cues": "Zara", "confidence": 0.9}
+        item_b = {"category": "dress", "color": "red", "brand_cues": "Zara", "confidence": 0.5}
         assert search_cache_key(item_a) == search_cache_key(item_b)
 
 

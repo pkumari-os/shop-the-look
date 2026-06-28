@@ -27,14 +27,17 @@ def _hash16(raw: str) -> str:
 def _build_search_query(item: IdentifiedItem) -> str:
     """Construct a Google Shopping query string from identified attributes.
 
-    Includes gender modifier when available so results match the right
-    department (women's vs men's vs unisex).
+    Order: brand_cues (if present) → gender modifier → color → fabric →
+    pattern → category. Brand cue goes first for highest precision.
+    Fabric is retail-native vocabulary that narrows material-specific results.
     """
     parts: list[str] = []
+    if item.brand_cues:
+        parts.append(item.brand_cues)
     gender = getattr(item, "gender", None)
     if gender and gender.lower() not in ("unisex", "unknown", "none"):
         parts.append(f"{gender}'s" if gender.lower() in ("women", "men") else gender)
-    for value in (item.color, item.pattern, item.category):
+    for value in (item.color, item.fabric, item.pattern, item.category):
         if value:
             parts.append(value)
     return " ".join(parts).strip()
@@ -99,8 +102,9 @@ class GoogleShoppingSearcher(ProductSearcher):
         client = self._get_client()
         params = {
             "engine": "google_shopping",
+            "location": "India",
             "q": q,
-            "gl": "us",
+            "gl": "in",
             "hl": "en",
             "api_key": self._api_key,
         }
