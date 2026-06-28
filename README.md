@@ -2,14 +2,13 @@
 
 Upload a fashion photo, click a garment, and find similar products for sale.
 
-Runs entirely locally using open-source models and free APIs.
+Uses open-source models for vision and supports multiple search providers (mock mode works without any API keys).
 
 ## Prerequisites
 
 - **Docker** and **Docker Compose**
 - **Ollama** (host-side, for Apple Silicon GPU): `brew install ollama`
-- **Python 3.12+** (for the server and scripts)
-- **Node 20+** (for the frontend)
+- **Python 3.12+** and **Node 20+** (only needed when running without Docker)
 
 ## Quick Start
 
@@ -34,7 +33,7 @@ See [docs/ops/ollama-setup.md](docs/ops/ollama-setup.md) for details.
 ### 3. Start services with Docker
 
 ```bash
-docker compose up
+docker compose up --build
 ```
 
 This starts:
@@ -45,6 +44,8 @@ This starts:
 Ollama runs on the host (not in Docker) and the server connects via `host.docker.internal:11434`.
 
 ### 4. Run without Docker
+
+When running without Docker, set `VLLM_BASE_URL=http://localhost:11434` and `QDRANT_URL=http://localhost:6333` in your `.env`.
 
 ```bash
 # Terminal 1: Server
@@ -76,12 +77,14 @@ See [.env.example](.env.example) for the full list. Key variables:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `VISION_PROVIDER` | `mock` | `mock` or `qwen_vl` |
-| `SEARCH_PROVIDERS` | `mock` | Comma-separated: `mock`, `ebay`, `etsy`, `local_catalog` |
-| `VLLM_BASE_URL` | `http://host.docker.internal:11434` | Ollama endpoint |
+| `SEARCH_PROVIDERS` | `mock` | Comma-separated: `mock`, `ebay`, `etsy`, `google_shopping`, `local_catalog` |
+| `VLLM_BASE_URL` | `http://host.docker.internal:11434` | Ollama endpoint (use `http://localhost:11434` without Docker) |
+| `SERPAPI_API_KEY` | (empty) | SerpApi key for `google_shopping` provider ([free tier: 250 searches/month](https://serpapi.com)) |
 | `EBAY_CLIENT_ID` | (empty) | eBay developer credentials |
 | `EBAY_CLIENT_SECRET` | (empty) | eBay developer credentials |
 | `ETSY_API_KEY` | (empty) | Etsy developer API key |
-| `QDRANT_URL` | `http://qdrant:6333` | Qdrant endpoint |
+| `QDRANT_URL` | `http://qdrant:6333` | Qdrant endpoint (use `http://localhost:6333` without Docker) |
+| `FASHION_CLIP_DEVICE` | `cpu` | Device for FashionSigLIP model: `cpu`, `mps`, or `cuda` |
 
 ## Scripts
 
@@ -118,6 +121,7 @@ See the architecture documents:
 |-------|-----|
 | `vision_unavailable` (503) | Start Ollama: `ollama serve` |
 | `model_not_loaded` (503) | Pull model: `ollama pull qwen2.5vl:7b` |
-| `fashion_clip_unavailable` (503) | Install: `pip install open_clip_torch` |
+| `fashion_clip_unavailable` (503) | Check model download logs; try setting `FASHION_CLIP_DEVICE=cpu` in `.env` |
 | Qdrant unreachable | Start Qdrant: `docker compose up qdrant` |
+| SerpApi 401/429 | Check `SERPAPI_API_KEY` in `.env`; verify free-tier quota |
 | eBay/Etsy 403/401 | Check API credentials in `.env` |
