@@ -17,4 +17,4 @@ class ProductSearcher(ABC):
     @property
     @abstractmethod
     def name(self) -> str:
-        """Provider name: 'ebay' | 'etsy' | 'local_catalog' | 'mock'."""
+        """Provider name: 'google_shopping' | 'ebay' | 'etsy' | 'local_catalog' | 'mock'."""
